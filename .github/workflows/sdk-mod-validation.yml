@@ -56,9 +56,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: newgit55-arch/starling
-          ref: a4c009f1830dc541e4a9530926d746ccab0cf377
+          ref: android-native-sdk
           path: .starling
           fetch-depth: 1
+
+      - name: Capture the Starling CLI revision
+        id: starling
+        shell: bash
+        run: echo "sha=$(git -C .starling rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
@@ -71,13 +76,13 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ${{ runner.temp }}/cargo-target
-          key: orchard-sdk-validation-${{ runner.os }}-${{ hashFiles('.starling/Cargo.lock') }}-a4c009f
+          key: orchard-sdk-validation-${{ runner.os }}-${{ hashFiles('.starling/Cargo.lock') }}-${{ steps.starling.outputs.sha }}
           restore-keys: |
             orchard-sdk-validation-${{ runner.os }}-
 
       - name: Install the forked Starling mod tool (debug build for ephemeral-key verification)
         shell: bash
-        run: cargo install --locked --debug --jobs 2 --path .starling/crates/cargo-horizon-mod
+        run: cargo install --locked --debug --jobs 2 --force --path .starling/crates/cargo-horizon-mod
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
 
