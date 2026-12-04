@@ -1691,7 +1691,7 @@ horizon-client game::native_living_absorption::tests::a_mobs_absorption_takes_a_
 horizon-client game::native_living_absorption::tests::a_mobs_set_absorption_survives_a_save_and_reload lib daily resources
 horizon-client game::native_living_absorption::tests::a_players_absorption_is_cut_to_zero_and_max_absorption_and_synced lib daily resources
 horizon-client game::native_living_absorption::tests::an_aborted_transaction_restores_the_absorption_of_a_player_and_a_mob lib daily resources
-horizon-client game::native_living_blocking::tests::a_raised_shield_blocks_after_its_delay_for_a_player_and_a_mob lib daily resources
+horizon-client game::native_living_blocking::tests::a_raised_shield_is_reported_immediately_for_a_player_and_a_mob lib daily resources
 horizon-client game::native_living_effects::tests::a_client_reads_the_local_players_effect_blend_factors lib daily resources
 horizon-client game::native_living_effects::tests::a_mob_takes_effects_by_the_games_own_paths lib daily resources
 horizon-client game::native_living_effects::tests::active_effect_ids_are_load_owned_slots lib daily resources

@@ -91,7 +91,12 @@ fn extra_sdk_keys() -> Vec<PublicKey> {
     Vec::new()
 }
 
-fn repository_keys<'a>(repository: &str, upstream: &'a str, fork: &'a str, newgit55: &'a str) -> &'a str {
+fn repository_keys<'a>(
+    repository: &str,
+    upstream: &'a str,
+    fork: &'a str,
+    newgit55: &'a str,
+) -> &'a str {
     match repository {
         "horizon-rust/horizon" => upstream,
         "arismoko/horizon" => fork,
