@@ -190,6 +190,31 @@ impl ItemResource {
         self.value_id(host, id.as_str())
     }
 
+    /// All effective saved enchantment levels on this item, in the component's
+    /// stored order. Reads the item's default component plus this stack's patch.
+    /// This does not invoke `GetEnchantmentLevelEvent`.
+    pub fn enchantment_levels(&self, host: &dyn Host) -> Vec<(String, u32)> {
+        self.component_enchantment_levels(host, "minecraft:enchantments")
+    }
+
+    /// All saved stored-enchantment levels, used by enchanted books.
+    pub fn stored_enchantment_levels(&self, host: &dyn Host) -> Vec<(String, u32)> {
+        self.component_enchantment_levels(host, "minecraft:stored_enchantments")
+    }
+
+    fn component_enchantment_levels(&self, host: &dyn Host, component: &str) -> Vec<(String, u32)> {
+        let Some(Tag::Compound(value)) = self.value_id(host, component) else {
+            return Vec::new();
+        };
+        let Some(Tag::Compound(levels)) = value.get("levels") else {
+            return Vec::new();
+        };
+        levels.iter().filter_map(|(id, level)| match level {
+            Tag::Int(level) if *level > 0 => Some((id.to_string_lossy(), *level as u32)),
+            _ => None,
+        }).collect()
+    }
+
     /// The effective level of enchantment `id` on this item
     /// (`ItemStack.getEnchantmentLevel`), reading the stack's own
     /// `minecraft:enchantments` component or the item's default after its
