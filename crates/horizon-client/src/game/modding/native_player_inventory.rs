@@ -50,8 +50,17 @@ impl Game<'_> {
         &self,
         player: PlayerRef,
     ) -> Option<Vec<(u32, ItemStack)>> {
-        if self.remote.is_some() {
-            return None;
+        if let Some(remote) = self.remote.as_ref() {
+            // Vanilla only sends the local player's inventory to this client.
+            // A remote player's hotbar and main inventory are not synchronized.
+            let local_player = player.fields();
+            if !remote.logged_in
+                || remote.profile != local_player.uuid
+                || i32::try_from(local_player.entity.id()).ok() != Some(remote.entity_id)
+            {
+                return None;
+            }
+            return Some(numbered(&self.inventory, &self.armor, &self.offhand, &self.equipment));
         }
         Some(match self.player_handle_read(player)? {
             PlayerRead::Acting { .. } => {
