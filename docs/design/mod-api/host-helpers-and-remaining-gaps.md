@@ -37,15 +37,19 @@ Static implementations use `#[static_call]`; service accessors use `#[service]`.
 A helper's `receiver` also exposes it on that handle. Receivers come from public
 `*Ref` structs in `mod_api.rs`: `BlockEntityRef` gives `block_entity`, for example.
 Adding a handle requires no separate generator registration.
-The following documented `Game` helpers are not in the trait yet:
+The following documented `Game` helpers still have no equivalent in the public host/handle surface:
 
-- `spawn_mob`, `mob`, `mobs`, `block_in_tag`, `item_in_tag`,
+- `spawn_mob`, `mobs`, `block_in_tag`, `item_in_tag`,
   `server_block_in_tag`, `server_item_in_tag`, `server_block`,
-  `set_display`, `sidebar`, `experience_orbs`,
-  `item_entities`, `player`, `panel_recipes`, `recipes`, `component`,
-  `spawn_falling_block`, `explode`,
-  `container_slots` uses gameplay-private types.
+  `set_display`, `sidebar`, `item_entities`, `recipes`, `component`,
+  `explode`.
+- `container_slots` uses gameplay-private types and cannot be exposed as written.
 - `with_mod_block_entity` is generic, so its signature cannot be called through `dyn Host`.
+
+The earlier gap list is stale for helpers that now have public equivalents:
+`mob`, `experience_orbs`, `player`, `panel_recipes` and
+`spawn_falling_block` are already exposed by host/handle APIs. Do not implement
+duplicates under the old `Game` helper names.
 
 Component writes live on `ItemPlace::edit(host, tx, |stack| { ... })`, not on
 `Host::set_component` or `remove_component`. The editor can use `ItemStack::set`,
