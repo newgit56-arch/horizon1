@@ -19,7 +19,7 @@ impl Game<'_> {
         if self.legacy_rules() {
             Some(1.0)
         } else {
-            Some(self.attack_strength_scale_at(partial))
+            self.attack_strength_scale_at(partial)
         }
     }
 
