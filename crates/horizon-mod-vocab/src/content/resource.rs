@@ -203,16 +203,7 @@ impl ItemResource {
     }
 
     fn component_enchantment_levels(&self, host: &dyn Host, component: &str) -> Vec<(String, u32)> {
-        let Some(Tag::Compound(value)) = self.value_id(host, component) else {
-            return Vec::new();
-        };
-        let Some(Tag::Compound(levels)) = value.get(&JavaString::from("levels")) else {
-            return Vec::new();
-        };
-        levels.iter().filter_map(|(id, level)| match level {
-            Tag::Int(level) if *level > 0 => Some((id.to_string_lossy(), *level as u32)),
-            _ => None,
-        }).collect()
+        enchantment_levels_from_component(self.value_id(host, component))
     }
 
     /// The effective level of enchantment `id` on this item
@@ -234,16 +225,7 @@ impl ItemResource {
     }
 
     fn component_enchantment_level(&self, host: &dyn Host, component: &str, id: &str) -> u32 {
-        let Some(Tag::Compound(value)) = self.value_id(host, component) else {
-            return 0;
-        };
-        let Some(Tag::Compound(levels)) = value.get(&JavaString::from("levels")) else {
-            return 0;
-        };
-        match levels.get(&JavaString::from(id)) {
-            Some(Tag::Int(level)) if *level > 0 => *level as u32,
-            _ => 0,
-        }
+        enchantment_level_from_component(self.value_id(host, component), id)
     }
     pub(crate) fn value_id(&self, host: &dyn Host, id: &str) -> Option<Tag> {
         if let Some(patch) = self.0.components().map(|patch| patch.as_nbt()) {
@@ -526,6 +508,67 @@ impl std::hash::Hash for ItemResource {
         self.0.item().hash(state);
         self.0.damage_component().hash(state);
         self.0.components().map(|c| c.as_nbt()).hash(state);
+    }
+}
+
+
+/// Read the vanilla `ItemEnchantments` compound shape without assuming that
+/// an item or stack has a valid enchantment component.
+fn enchantment_levels_from_component(value: Option<Tag>) -> Vec<(String, u32)> {
+    let Some(Tag::Compound(value)) = value else {
+        return Vec::new();
+    };
+    let Some(Tag::Compound(levels)) = value.get(&JavaString::from("levels")) else {
+        return Vec::new();
+    };
+    levels.iter().filter_map(|(id, level)| match level {
+        Tag::Int(level) if *level > 0 => Some((id.to_string_lossy(), *level as u32)),
+        _ => None,
+    }).collect()
+}
+
+fn enchantment_level_from_component(value: Option<Tag>, id: &str) -> u32 {
+    let Some(Tag::Compound(value)) = value else {
+        return 0;
+    };
+    let Some(Tag::Compound(levels)) = value.get(&JavaString::from("levels")) else {
+        return 0;
+    };
+    match levels.get(&JavaString::from(id)) {
+        Some(Tag::Int(level)) if *level > 0 => *level as u32,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod enchantment_component_tests {
+    use super::*;
+
+    #[test]
+    fn reads_vanilla_enchantment_component_levels() {
+        let levels: crate::Compound = [
+            ("minecraft:density".into(), Tag::Int(5)),
+            ("minecraft:breach".into(), Tag::Int(3)),
+            ("minecraft:wind_burst".into(), Tag::Int(2)),
+            ("minecraft:unbreaking".into(), Tag::Int(0)),
+        ].into();
+        let value = Tag::Compound(
+            [("levels".into(), Tag::Compound(levels))].into()
+        );
+        assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:density"), 5);
+        assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:breach"), 3);
+        assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:wind_burst"), 2);
+        assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:unbreaking"), 0);
+        assert_eq!(enchantment_levels_from_component(Some(value)).len(), 3);
+    }
+
+    #[test]
+    fn malformed_or_missing_enchantment_components_are_empty() {
+        assert!(enchantment_levels_from_component(None).is_empty());
+        assert_eq!(enchantment_level_from_component(None, "minecraft:density"), 0);
+        assert!(enchantment_levels_from_component(Some(Tag::Int(5))).is_empty());
+        let malformed = Tag::Compound([("levels".into(), Tag::String("bad".into()))].into());
+        assert!(enchantment_levels_from_component(Some(malformed)).is_empty());
     }
 }
 
