@@ -59,6 +59,13 @@ pub trait LivingBackend {
     #[access(WorldOnly)]
     fn living_is_gliding(&self, living: LivingRef) -> Option<bool>;
     /// Side: both.
+    /// Whether the player is actually sprinting, not merely holding the sprint key.
+    /// On clients this reads the local player's live state and the server-synchronized
+    /// sprint flag of tracked remote players. Mobs return their synchronized sprint flag.
+    /// None for stale or unsupported entities.
+    #[access(WorldOnly)]
+    fn living_is_sprinting(&self, living: LivingRef) -> Option<bool>;
+    /// Side: both.
     /// Whether the entity sleeps in a bed (`LivingEntity.isSleeping`): the
     /// player in place, a guest, or a villager or wandering trader asleep in
     /// its bed. Other mobs never sleep. None for an armor stand or the
@@ -229,12 +236,12 @@ pub trait LivingBackend {
     #[access(WorldOnly)]
     fn living_used_item_hand(&self, living: LivingRef) -> Option<Hand>;
     /// Side: both.
-    /// `LivingEntity.isBlocking`: whether a player or a mob holds up an item that blocks attacks
-    /// (a shield, or any item with `minecraft:blocks_attacks`): it is using that item, from either
-    /// hand, and has used it for the component's `block_delay_seconds` (5 ticks for a shield).
-    /// False while it uses nothing or another item. On a client, tracked remote mobs are
-    /// evaluated from their synchronized use state and equipment. None for armor stands,
-    /// the dragon and a stale handle.
+    /// `LivingEntity.isBlocking`: whether a player or mob is actively using an item
+    /// with `minecraft:blocks_attacks` in either hand. The read reports the already-observed
+    /// active-use state immediately; it does not add a second client-side block-delay timer.
+    /// False while no blocking item is in use. On clients, tracked remote players and mobs
+    /// are evaluated from synchronized use state and equipment. None for unsupported or stale
+    /// handles.
     #[access(WorldOnly)]
     fn living_is_blocking(&self, living: LivingRef) -> Option<bool>;
     /// Side: both.

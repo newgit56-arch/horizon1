@@ -86,6 +86,26 @@ impl Game<'_> {
             _ => None,
         }
     }
+    /// Whether the entity is actually sprinting, not just holding the sprint key.
+    /// Remote players arrive as tracked player entities and carry the server's
+    /// synchronized Entity shared-flags bit in Extra::sprinting.
+    pub(super) fn living_is_sprinting(&self, living: LivingRef) -> Option<bool> {
+        match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_mob_target(living))?
+        {
+            Target::Player => Some(self.player.as_ref()?.sprinting),
+            Target::Guest(conn) => Some(self.command_guest(conn)?.sprinting),
+            Target::Mob(id) => Some(
+                self.mobs
+                    .iter()
+                    .find(|m| m.id == id && !m.removed)?
+                    .extra
+                    .sprinting,
+            ),
+            _ => None,
+        }
+    }
+
     /// `LivingEntity.stopFallFlying`: clears the glide flag, so the glide's
     /// wear and sound stop and the next fall is a fall. The players around
     /// learn it with the entity's next flag sync, as they do when a glide
