@@ -829,6 +829,13 @@ impl Game<'_> {
             }
         }
     }
+    /// Return only profile UUIDs found in the client's player-info table.
+    pub(super) fn entity_client_player_uuid(&self, entity: EntityRef) -> Option<u128> {
+        let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;
+        let id = i32::try_from(entity.id()).ok()?;
+        remote.level_player(id).map(|(uuid, _)| uuid)
+    }
+
     /// A read-only client lookup of the UUID the server assigned to a tracked entity.
     pub(super) fn entity_client_uuid(&self, entity: EntityRef) -> Option<u128> {
         let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;

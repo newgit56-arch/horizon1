@@ -128,6 +128,14 @@ pub trait EntitiesBackend {
     /// Side: client.
     #[access(WorldOnly)]
     fn entity_client_uuid(&self, entity: EntityRef) -> Option<u128>;
+
+    /// The profile UUID for an entity that the client has identified as a player
+    /// through server player-info state. Unlike `entity_client_uuid`, this never returns
+    /// a mob/projectile UUID and can be used to classify remote players without username
+    /// heuristics. None until the corresponding player-info record is available.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_player_uuid(&self, entity: EntityRef) -> Option<u128>;
     /// Side: both.
     /// The entity's name as plain text (`Entity.getName`): its custom name,
     /// a player's name, else its type's name. On a client (API
