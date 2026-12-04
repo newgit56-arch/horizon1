@@ -189,6 +189,37 @@ impl ItemResource {
     pub fn value(&self, host: &dyn Host, id: &ComponentId) -> Option<Tag> {
         self.value_id(host, id.as_str())
     }
+
+    /// The effective level of enchantment `id` on this item
+    /// (`ItemStack.getEnchantmentLevel`), reading the stack's own
+    /// `minecraft:enchantments` component or the item's default after its
+    /// component patch. Returns zero when absent, removed, malformed or unknown.
+    ///
+    /// This reads the saved component level. It does not invoke the gameplay
+    /// `GetEnchantmentLevelEvent`; use the event hook when changing what
+    /// gameplay sees rather than merely inspecting an item.
+    pub fn enchantment_level(&self, host: &dyn Host, id: &str) -> u32 {
+        self.component_enchantment_level(host, "minecraft:enchantments", id)
+    }
+
+    /// The saved level of an enchantment on an enchanted book
+    /// (`minecraft:stored_enchantments`), zero when absent or unavailable.
+    pub fn stored_enchantment_level(&self, host: &dyn Host, id: &str) -> u32 {
+        self.component_enchantment_level(host, "minecraft:stored_enchantments", id)
+    }
+
+    fn component_enchantment_level(&self, host: &dyn Host, component: &str, id: &str) -> u32 {
+        let Some(Tag::Compound(value)) = self.value_id(host, component) else {
+            return 0;
+        };
+        let Some(Tag::Compound(levels)) = value.get("levels") else {
+            return 0;
+        };
+        match levels.get(&JavaString::from(id)) {
+            Some(Tag::Int(level)) if *level > 0 => *level as u32,
+            _ => 0,
+        }
+    }
     pub(crate) fn value_id(&self, host: &dyn Host, id: &str) -> Option<Tag> {
         if let Some(patch) = self.0.components().map(|patch| patch.as_nbt()) {
             if let Some(own) = patch.get(&JavaString::from(id)) {
