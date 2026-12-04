@@ -119,6 +119,15 @@ pub trait EntitiesBackend {
     /// them. API 386.
     #[access(WorldOnly)]
     fn entity_tags(&self, entity: EntityRef) -> Option<Vec<String>>;
+
+    /// A tracked entity's UUID as the client received it from the server.
+    /// This is a read-only client identity lookup: it never creates or changes a UUID.
+    /// For players this is the profile UUID; for other tracked entities it is the UUID
+    /// from the entity's spawn/state record. None for a stale, untracked or unknown entity,
+    /// or on a server. Vanilla does not send remote players' main inventory with this identity.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_uuid(&self, entity: EntityRef) -> Option<u128>;
     /// Side: both.
     /// The entity's name as plain text (`Entity.getName`): its custom name,
     /// a player's name, else its type's name. On a client (API

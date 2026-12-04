@@ -829,6 +829,30 @@ impl Game<'_> {
             }
         }
     }
+    /// A read-only client lookup of the UUID the server assigned to a tracked entity.
+    pub(super) fn entity_client_uuid(&self, entity: EntityRef) -> Option<u128> {
+        let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;
+        let id = i32::try_from(entity.id()).ok()?;
+        if self.native_entity_read_target(entity).is_none()
+            && self.native_client_tracked(entity).is_none()
+        {
+            return None;
+        }
+        if let Some(words) =
+            self.known_resident_entity_uuid_at(self.native_level_key(), entity.id())
+        {
+            return Some(uuid_from_words(words));
+        }
+        if let Some((uuid, _)) = remote.level_player(id) {
+            return Some(uuid);
+        }
+        self.persist
+            .uuids
+            .get(&entity.id())
+            .copied()
+            .map(uuid_from_words)
+    }
+
     /// The entity's UUID (`Entity.getUUID`), the one it is saved with; an
     /// entity that has none yet gets it now, as a new vanilla entity does.
     /// On a client, the one the server added it with (a player's is its
