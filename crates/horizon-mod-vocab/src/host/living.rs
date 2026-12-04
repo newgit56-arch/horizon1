@@ -9,8 +9,10 @@ pub trait LivingHost {
     /// player, an armor stand or the dragon), or None for another kind or a
     /// stale handle.
     ///
-    /// On a client, only the local player is one: the client keeps the others'
-    /// equipment, effects and health only as far as it draws them. API 382.
+    /// On a client, the local player and tracked living entities can be
+    /// handles. For remote entities, vanilla-synchronized health, max health,
+    /// equipment and active effect instances are readable; full inventory,
+    /// absorption and unsynchronized attributes require server telemetry. API 382.
     #[access(WorldOnly)]
     fn living(&self, entity: EntityRef) -> Option<LivingRef>;
 }
@@ -24,15 +26,15 @@ pub trait LivingBackend {
     /// namespaced as the registry has it, the ticks left (-1 infinite), the
     /// amplifier and the flags. The effect is a registration-slot key resolved at load.
     /// None when it has the effect not, before effect resolution, or for an armor
-    /// stand, the dragon or a stale handle; on a client, for any entity but the
-    /// local player, whose copy of what the server sent it is read.
+    /// stand, the dragon or a stale handle; on a client, tracked living entities
+    /// read the effect instances the server sent them.
     #[access(WorldOnly)]
     fn living_effect(&self, living: LivingRef, effect: EffectKey) -> Option<ActiveEffect>;
     /// Side: both.
     /// The entity's active effects (`LivingEntity.getActiveEffects`), in the
     /// order their store keeps them, in `Some` even when it has none. None
-    /// for an armor stand, the dragon or a stale handle; on a client, for any
-    /// entity but the local player (its copy of what the server sent it).
+    /// for an armor stand, the dragon or a stale handle; on a client, tracked
+    /// living entities read the effect instances the server sent them.
     #[access(WorldOnly)]
     fn living_effects(&self, living: LivingRef) -> Option<Vec<ActiveEffect>>;
     /// Side: both.
@@ -222,16 +224,17 @@ pub trait LivingBackend {
     fn living_item_use_remaining(&self, living: LivingRef) -> Option<i32>;
     /// Side: both.
     /// `LivingEntity.getUsedItemHand` while `isUsingItem`: the hand of the item
-    /// a player or a mob uses, None when it uses none. On a client, the local
-    /// player's only.
+    /// a player or a mob uses, None when it uses none. On a client, this also
+    /// reads the last synchronized use state of tracked remote mobs.
     #[access(WorldOnly)]
     fn living_used_item_hand(&self, living: LivingRef) -> Option<Hand>;
     /// Side: both.
     /// `LivingEntity.isBlocking`: whether a player or a mob holds up an item that blocks attacks
     /// (a shield, or any item with `minecraft:blocks_attacks`): it is using that item, from either
     /// hand, and has used it for the component's `block_delay_seconds` (5 ticks for a shield).
-    /// False while it uses nothing or another item. On a client, the local player's only. None
-    /// for armor stands and the dragon, and for a stale handle.
+    /// False while it uses nothing or another item. On a client, tracked remote mobs are
+    /// evaluated from their synchronized use state and equipment. None for armor stands,
+    /// the dragon and a stale handle.
     #[access(WorldOnly)]
     fn living_is_blocking(&self, living: LivingRef) -> Option<bool>;
     /// Side: both.

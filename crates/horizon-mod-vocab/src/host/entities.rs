@@ -434,10 +434,11 @@ pub trait EntitiesBackend {
     /// pose).
     #[access(WorldOnly)]
     fn entity_is_crouching(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// Whether the entity sprints (`Entity.isSprinting`): a player, or a
     /// cat or ocelot dashing after its target (their shared sprinting flag);
-    /// false for the other kinds.
+    /// false for the other kinds. On a client, this reads the local player's
+    /// predicted state or a tracked entity's last synchronized sprint flag.
     #[access(WorldOnly)]
     fn entity_is_sprinting(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.

@@ -180,7 +180,9 @@ impl Game<'_> {
     /// a player or a mob uses, None when it uses none. On a client, the local
     /// player's only.
     pub(in crate::game) fn living_used_item_hand(&self, living: LivingRef) -> Option<Hand> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_mob_target(living))?
+        {
             Target::Player => self.used_hand(),
             Target::Guest(conn) => self.lan.as_ref()?.play.get(&conn)?.used_hand(),
             Target::Mob(id) => {

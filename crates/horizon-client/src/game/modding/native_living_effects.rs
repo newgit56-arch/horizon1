@@ -6,7 +6,8 @@
 //! `canBeAffected` and the added-effect hooks. Reads return `None`, writes
 //! false, for a stale handle or on a client; armor stands and the dragon
 //! keep no effects, as `/effect` skips them. `effect` and `effects` also read
-//! on a client, for the local player, from the effects the server sent it, and
+//! on a client, for the local player and tracked mobs, from the effect packets
+//! the server sent them, and
 //! `effect_blend_factor` reads only there, from the fades the client ticks.
 use super::Game;
 use super::commands::Target;
@@ -153,7 +154,9 @@ impl Game<'_> {
     ) -> Option<ActiveEffect> {
         let def = mod_api::__private::effect_index(effect)
             .and_then(horizon_client_core::potions::effect_by_index)?;
-        match self.native_living_read_target(living)? {
+        match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_mob_target(living))?
+        {
             t @ (Target::Player | Target::Guest(_)) => self
                 .native_living_player_effects(t)?
                 .get_registered(def.index)
@@ -175,7 +178,9 @@ impl Game<'_> {
     /// order their store keeps them, in `Some` even when it has none. None
     /// for an armor stand, the dragon, a stale handle or a client.
     pub(super) fn living_effects(&self, living: LivingRef) -> Option<Vec<ActiveEffect>> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_mob_target(living))?
+        {
             t @ (Target::Player | Target::Guest(_)) => self
                 .native_living_player_effects(t)
                 .map(|effects| effects.list.iter().map(active_effect).collect()),
@@ -198,7 +203,9 @@ impl Game<'_> {
         else {
             return false;
         };
-        match self.native_living_read_target(living) {
+        match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_mob_target(living))
+        {
             Some(t @ (Target::Player | Target::Guest(_))) => self
                 .native_living_player_effects(t)
                 .is_some_and(|effects| effects.get_registered(def.index).is_some()),

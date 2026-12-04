@@ -1717,17 +1717,37 @@ impl Game<'_> {
         let name = r.builtin.get("minecraft:mob_effect")?.name(effect)?;
         horizon_client::brewing::effect(name)
     }
-    /// ClientPacketListener.handleUpdateMobEffect for the player itself
-    /// (`LivingEntity.forceAddEffect`): the effect replaces any of its kind.
-    /// Other entities' effects are not shown.
+    /// ClientPacketListener.handleUpdateMobEffect for the local player and
+    /// tracked remote mobs. The server sends this packet to clients tracking
+    /// the affected entity.
     fn remote_effect(&mut self, p: &play::UpdateMobEffect) {
-        if self.remote.as_ref().is_none_or(|r| r.entity_id != p.id) {
-            return;
-        }
+        let is_local = self.remote.as_ref().is_some_and(|r| r.entity_id == p.id);
         let Some(def) = self.remote_effect_def(p.effect) else {
             return;
         };
         let id = def.id;
+        if !is_local {
+            if let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
+                m.extra.effects.retain(|effect| effect.id != id);
+                m.extra.ambient_effects.retain(|effect| *effect != id);
+                m.extra.hidden_effects.retain(|effect| *effect != id);
+                let mut stored = horizon_client::mobs::StoredEffect::new(
+                    id,
+                    p.duration,
+                    p.amplifier,
+                );
+                stored.registry_index = Some(def.index);
+                stored.show_icon = p.flags & 4 != 0;
+                m.extra.effects.push(stored);
+                if p.flags & 1 != 0 {
+                    m.extra.ambient_effects.push(id);
+                }
+                if p.flags & 2 == 0 {
+                    m.extra.hidden_effects.push(id);
+                }
+            }
+            return;
+        }
         let mut e = horizon_client::effects::EffectInstance::from_def(def, p.duration, p.amplifier);
         e.ambient = p.flags & 1 != 0;
         e.visible = p.flags & 2 != 0;
@@ -4475,10 +4495,15 @@ impl Game<'_> {
             C::UpdateAttributes(p) => self.remote_mob_attributes(p.id, &p.values),
             C::UpdateMobEffect(p) => self.remote_effect(&p),
             C::RemoveMobEffect(p) => {
-                if self.remote.as_ref().is_some_and(|r| r.entity_id == p.id)
-                    && let Some(id) = self.remote_effect_id(p.effect)
-                {
-                    self.potions.effects.list.retain(|e| e.id != id);
+                if let Some(id) = self.remote_effect_id(p.effect) {
+                    if self.remote.as_ref().is_some_and(|r| r.entity_id == p.id) {
+                        self.potions.effects.list.retain(|e| e.id != id);
+                    } else if let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
+                        m.extra.effects.retain(|effect| effect.id != id);
+                        m.extra.ambient_effects.retain(|effect| *effect != id);
+                        m.extra.hidden_effects.retain(|effect| *effect != id);
+                        m.extra.effect_chains.retain(|effect| effect.id != id);
+                    }
                 }
             }
             C::ChangeDifficulty(p) => {

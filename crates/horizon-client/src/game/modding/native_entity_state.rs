@@ -100,7 +100,12 @@ impl Game<'_> {
     /// cat or ocelot dashing after its target (their shared sprinting flag);
     /// false for the other kinds.
     pub(super) fn entity_is_sprinting(&self, entity: EntityRef) -> Option<bool> {
-        Some(match self.native_entity_body(entity)? {
+        let target = if self.is_logical_server() {
+            self.native_entity_target(entity)?
+        } else {
+            self.native_entity_read_target(entity)?
+        };
+        Some(match self.native_target_body(target)? {
             Body::Player(p) => p.sprinting,
             Body::Mob(m) => m.extra.sprinting,
             _ => false,
