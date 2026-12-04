@@ -678,6 +678,9 @@ pub(super) struct Remote {
     players: HashMap<u128, String>,
     /// `ClientPacketListener.playerInfoMap` as player-list entries, and which of them are listed.
     tab_players: HashMap<u128, horizon_client::tab_list::TabPlayer>,
+    /// Last game mode sent for each player profile, retained after tab-list removal while its
+    /// entity remains in the level (NPC plugins commonly unlist spawned players).
+    player_game_modes: HashMap<u128, i32>,
     /// Each listed profile's unpacked `textures` property.
     skin_textures: HashMap<u128, horizon_client::skins::Textures>,
     /// Active skin and cape from the services profile when the server sent none.
@@ -1216,6 +1219,7 @@ impl Game<'_> {
             custom_completions: Default::default(),
             players: HashMap::new(),
             tab_players: HashMap::new(),
+            player_game_modes: HashMap::new(),
             skin_textures: HashMap::new(),
             own_profile: OwnProfile::Idle,
             skins: HashMap::new(),
@@ -1459,6 +1463,7 @@ impl Game<'_> {
             custom_completions: Default::default(),
             players: HashMap::new(),
             tab_players: HashMap::new(),
+            player_game_modes: HashMap::new(),
             skin_textures: HashMap::new(),
             own_profile: OwnProfile::Idle,
             skins: HashMap::new(),
@@ -5050,6 +5055,9 @@ impl Game<'_> {
                         );
                     }
                     if let Some(r) = self.remote.as_mut() {
+                        if let Some(mode) = e.game_mode {
+                            r.player_game_modes.insert(e.uuid, mode);
+                        }
                         if let Some(t) = r.tab_players.get_mut(&e.uuid) {
                             if let Some(mode) = e.game_mode {
                                 t.game_mode = mode;
@@ -10555,6 +10563,12 @@ impl Remote {
         }
         let uuid = *self.level_players.get(&id)?;
         Some((uuid, self.level_player_names.get(&id).map(String::as_str)))
+    }
+    /// The last game mode sent for a tracked player entity, retained when its player-list
+    /// entry is removed. None until the server has sent a game mode for that profile.
+    pub(super) fn level_player_game_mode(&self, id: i32) -> Option<i32> {
+        let (uuid, _) = self.level_player(id)?;
+        self.player_game_modes.get(&uuid).copied()
     }
     /// `PlayerInfo.getMessageValidator().updateAndValidate(message)` for `message.sender`.
     fn validate_chat(

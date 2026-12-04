@@ -94,6 +94,21 @@ pub trait PlayersClientHost {
     /// came yet.
     #[access(WorldOnly)]
     fn last_passage_refusal(&self) -> Option<(PassageId, PassageCrossRefusal)>;
+    /// Side: client.
+    /// The local player's exact vanilla attack charge for `partial`, using the same ticker
+    /// and effective main-hand speed as the HUD and attack path. None without a player or for
+    /// a non-finite partial tick.
+    #[access(WorldOnly)]
+    fn local_attack_strength_scale(&self, partial: f32) -> Option<f32>;
+    /// Side: client.
+    /// The local player's exact `fallDistance`, in blocks, from its live motion state.
+    #[access(WorldOnly)]
+    fn local_fall_distance(&self) -> Option<f64>;
+    /// Side: client.
+    /// Vanilla's local critical-hit eligibility gate, including fall distance, ground,
+    /// climbable, water, blindness, passenger state and the attack-strength threshold.
+    #[access(WorldOnly)]
+    fn local_critical_hit_eligible(&self) -> Option<bool>;
 }
 /// The handles' reads of the `players` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait
