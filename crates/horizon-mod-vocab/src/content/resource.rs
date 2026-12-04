@@ -546,14 +546,14 @@ mod enchantment_component_tests {
 
     #[test]
     fn reads_vanilla_enchantment_component_levels() {
-        let levels: crate::Compound = [
-            ("minecraft:density".into(), Tag::Int(5)),
-            ("minecraft:breach".into(), Tag::Int(3)),
-            ("minecraft:wind_burst".into(), Tag::Int(2)),
-            ("minecraft:unbreaking".into(), Tag::Int(0)),
+        let levels: std::collections::BTreeMap<JavaString, Tag> = [
+            (JavaString::from("minecraft:density"), Tag::Int(5)),
+            (JavaString::from("minecraft:breach"), Tag::Int(3)),
+            (JavaString::from("minecraft:wind_burst"), Tag::Int(2)),
+            (JavaString::from("minecraft:unbreaking"), Tag::Int(0)),
         ].into();
         let value = Tag::Compound(
-            [("levels".into(), Tag::Compound(levels))].into()
+            [(JavaString::from("levels"), Tag::Compound(levels))].into()
         );
         assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:density"), 5);
         assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:breach"), 3);
@@ -567,7 +567,9 @@ mod enchantment_component_tests {
         assert!(enchantment_levels_from_component(None).is_empty());
         assert_eq!(enchantment_level_from_component(None, "minecraft:density"), 0);
         assert!(enchantment_levels_from_component(Some(Tag::Int(5))).is_empty());
-        let malformed = Tag::Compound([("levels".into(), Tag::String("bad".into()))].into());
+        let malformed = Tag::Compound(
+            [(JavaString::from("levels"), Tag::String(JavaString::from("bad")))].into()
+        );
         assert!(enchantment_levels_from_component(Some(malformed)).is_empty());
     }
 }
