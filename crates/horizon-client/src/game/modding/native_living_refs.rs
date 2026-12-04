@@ -126,9 +126,10 @@ impl Game<'_> {
     /// player, an armor stand or the dragon), or None for another kind or a
     /// stale handle.
     ///
-    /// On a client, the local player and tracked living mobs are handles. For
-    /// remote mobs, vanilla-synchronized health, max health, equipment and
-    /// active effects are readable. API 382.
+    /// On a client, the local player and tracked living entities are handles,
+    /// including remote players (represented by tracked player-type entity data).
+    /// Their vanilla-synchronized health, max health, equipment, active-use flags
+    /// and active effects are readable. API 382.
     pub(super) fn living(&self, entity: EntityRef) -> Option<LivingRef> {
         let living = LivingRef::new(entity);
         (self.native_living_read_target(living).is_some()

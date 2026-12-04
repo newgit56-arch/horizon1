@@ -1412,6 +1412,22 @@ mod tests {
         assert_eq!(m.extra.using_item, 0);
     }
 
+    /// A remote player's vanilla living flags preserve active use and hand choice.
+    #[test]
+    fn a_tracked_player_syncs_its_active_use_hand() {
+        let Some(mut player) = mob("minecraft:player") else {
+            return;
+        };
+        apply(&mut player, &[(8, s::BYTE, Value::Byte(1))]);
+        assert_eq!(player.extra.using_item, 1);
+        assert!(!player.extra.using_off_hand);
+        apply(&mut player, &[(8, s::BYTE, Value::Byte(3))]);
+        assert_eq!(player.extra.using_item, 1);
+        assert!(player.extra.using_off_hand);
+        apply(&mut player, &[(8, s::BYTE, Value::Byte(2))]);
+        assert_eq!(player.extra.using_item, 0);
+    }
+
     /// LivingEntity.DATA_ARROW_COUNT_ID and DATA_STINGER_COUNT_ID of another
     /// player, which ArrowLayer and BeeStingerLayer draw, and of a mob.
     #[test]

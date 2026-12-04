@@ -5,14 +5,15 @@ use horizon_client::mobs::spear_use;
 use mod_api::LivingRef;
 
 impl Game<'_> {
-    /// `LivingEntity.isBlocking` (`getItemBlockingWith` is not null): the entity uses an item
-    /// that blocks attacks, from either hand, and has used it for the component's block delay.
-    /// False while it uses nothing or another item. None for armor stands, the dragon and a
-    /// stale handle.
+    /// `LivingEntity.isBlocking`: the entity is actively using an item with
+    /// `minecraft:blocks_attacks` in either hand. Tracked remote players use the
+    /// server-synchronized living-use flags and equipment; no extra client delay is added.
+    /// False while no blocking item is in use. None for unsupported or stale handles.
     pub(super) fn living_is_blocking(&self, living: LivingRef) -> Option<bool> {
         // The active-use flag is the already-processed state from the entity/player
         // update. Do not add another block-delay timer on top of that synchronized state.
         let using = match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_player_target(living))
             .or_else(|| self.native_living_remote_mob_target(living))?
         {
             Target::Player => self.using.is_some(),
@@ -28,6 +29,48 @@ impl Game<'_> {
                 .and_then(|hand| self.living_hand_item(living, hand))
                 .is_some_and(|stack| self.blocks_attacks(&stack).is_some());
         Some(blocking)
+    }
+
+    /// A remote player's vanilla entity metadata and equipment are represented by
+    /// the tracked player Mob. The API must report shield use immediately in either hand.
+    #[test]
+    #[ignore = "daily"]
+    fn a_tracked_player_mob_reports_immediate_shield_blocking() {
+        use horizon_items::equipment::{MAINHAND, OFFHAND};
+        with_game(|game| {
+            crate::game::native_entity_refs::tests::resolve_parts(game).unwrap();
+            let kind = game.res.mob_types().get("minecraft:player").unwrap().clone();
+            game.mobs.push(Mob::new(13, kind, Vec3::ZERO, 0.0));
+            let player = game.living(game.entity(13).unwrap()).unwrap();
+            let shield = ItemStack::new("minecraft:shield", 1);
+
+            for (slot, off_hand) in [(MAINHAND, false), (OFFHAND, true)] {
+                let index = game.mobs.iter().position(|m| m.id == 13).unwrap();
+                game.mobs[index].extra.set_slot_stack(slot, Some(shield.clone()));
+                game.mobs[index].extra.using_off_hand = off_hand;
+                game.mobs[index].extra.using_item = 1;
+                assert_eq!(
+                    game.living_is_blocking(player),
+                    Some(true),
+                    "tracked player shield use must be visible immediately"
+                );
+                game.mobs[index].extra.using_item = 0;
+                assert_eq!(game.living_is_blocking(player), Some(false));
+            }
+
+            let index = game.mobs.iter().position(|m| m.id == 13).unwrap();
+            game.mobs[index].extra.set_slot_stack(
+                OFFHAND,
+                Some(ItemStack::new("minecraft:bow", 1)),
+            );
+            game.mobs[index].extra.using_off_hand = true;
+            game.mobs[index].extra.using_item = 1;
+            assert_eq!(
+                game.living_is_blocking(player),
+                Some(false),
+                "a bow is not a blocking item"
+            );
+        });
     }
 }
 
