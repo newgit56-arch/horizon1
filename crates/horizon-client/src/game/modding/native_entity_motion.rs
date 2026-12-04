@@ -8,7 +8,7 @@ use super::entity::{Entity as _, EntityHandle, with_entity, with_entity_mut};
 use super::{Game, commands::Target};
 use horizon_core::geometry::{Aabb, Axis, Vec3};
 use horizon_core::position::BlockPos;
-use mod_api::{ClipBlock, ClipFluid, ClipHit, EntityRef};
+use mod_api::{ClipBlock, ClipFluid, ClipHit, EntityRef, LivingRef};
 
 /// `Entity.calculateViewVector` for a look turned `pitch_offset` degrees down: the unit
 /// vector along `yaw` and `pitch + pitch_offset`.
@@ -70,7 +70,9 @@ impl Game<'_> {
     /// zero. On a client, another entity's is the motion the server last
     /// sent it (`Entity.lerpMotion`). API 379.
     pub(super) fn entity_velocity(&self, entity: EntityRef) -> Option<[f64; 3]> {
-        let t = self.native_entity_read_target(entity)?;
+        let t = self
+            .native_entity_read_target(entity)
+            .or_else(|| self.native_living_remote_mob_target(LivingRef::new(entity)))?;
         if !self.is_logical_server() {
             // The client's copy: its own player's motion, and the motion the
             // server sent for an entity it tracks.
@@ -199,7 +201,9 @@ impl Game<'_> {
     /// Whether the entity stands on a block (`Entity.onGround`). API
     /// 379.
     pub(super) fn entity_on_ground(&self, entity: EntityRef) -> Option<bool> {
-        let t = self.native_entity_target(entity)?;
+        let t = self
+            .native_entity_read_target(entity)
+            .or_else(|| self.native_living_remote_mob_target(LivingRef::new(entity)))?;
         if let Some(p) = self.native_client_player(t) {
             return Some(p.ground.on_ground);
         }
@@ -215,7 +219,9 @@ impl Game<'_> {
     /// corner. None for the kinds whose box Horizon doesn't keep (displays,
     /// markers, End crystals, the dragon); a dragon part's is its own. API 379.
     pub(super) fn entity_bounding_box(&self, entity: EntityRef) -> Option<[[f64; 3]; 2]> {
-        let t = self.native_entity_read_target(entity)?;
+        let t = self
+            .native_entity_read_target(entity)
+            .or_else(|| self.native_living_remote_mob_target(LivingRef::new(entity)))?;
         if let Some(p) = self.native_client_player(t) {
             return Some(corners(p.bounds()));
         }
@@ -239,7 +245,10 @@ impl Game<'_> {
     /// The height of the entity's eyes above its feet (`Entity.getEyeHeight`).
     /// API 379.
     pub(super) fn entity_eye_height(&self, entity: EntityRef) -> Option<f64> {
-        Some(self.target_eye_height(self.native_entity_read_target(entity)?))
+        let target = self
+            .native_entity_read_target(entity)
+            .or_else(|| self.native_living_remote_mob_target(LivingRef::new(entity)))?;
+        Some(self.target_eye_height(target))
     }
     /// Where the entity's eyes are (`Entity.getEyePosition`). API
     /// 379.

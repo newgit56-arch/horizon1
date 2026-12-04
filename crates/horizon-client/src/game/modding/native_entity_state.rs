@@ -394,39 +394,6 @@ impl Game<'_> {
             None => false,
         }
     }
-    /// `Entity.isSpectator`: the server-side player's mode or the last
-    /// player-info game mode synchronized for a tracked remote player.
-    /// Non-player entities are false; None if a remote player's mode is unknown.
-    pub(super) fn entity_spectator(&self, entity: EntityRef) -> Option<bool> {
-        if self.is_logical_server() {
-            return match self.native_entity_target(entity)? {
-                Target::Player => Some(self.player.as_ref()?.spectator),
-                Target::Guest(conn) => {
-                    Some(self.command_guest(conn)?.motion.as_deref()?.spectator)
-                }
-                _ => Some(false),
-            };
-        }
-        let target = self
-            .native_entity_read_target(entity)
-            .or_else(|| self.native_living_remote_mob_target(LivingRef::new(entity)))?;
-        match target {
-            Target::Player => Some(self.player.as_ref()?.spectator),
-            Target::Mob(id) => {
-                let remote = self.remote.as_ref()?;
-                let id = i32::try_from(id).ok()?;
-                if remote.level_player(id).is_none() {
-                    Some(false)
-                } else {
-                    remote
-                        .level_player_game_mode(id)
-                        .map(|mode| mode == horizon_client::tab_list::SPECTATOR)
-                }
-            }
-            _ => Some(false),
-        }
-    }
-
     /// Whether the entity's model is hidden (`Entity.isInvisible`): the
     /// invisibility effect on a player or a mob, a mob's or an armor stand's
     /// flag.
