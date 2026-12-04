@@ -206,7 +206,7 @@ impl ItemResource {
         let Some(Tag::Compound(value)) = self.value_id(host, component) else {
             return Vec::new();
         };
-        let Some(Tag::Compound(levels)) = value.get("levels") else {
+        let Some(Tag::Compound(levels)) = value.get(&JavaString::from("levels")) else {
             return Vec::new();
         };
         levels.iter().filter_map(|(id, level)| match level {
@@ -237,7 +237,7 @@ impl ItemResource {
         let Some(Tag::Compound(value)) = self.value_id(host, component) else {
             return 0;
         };
-        let Some(Tag::Compound(levels)) = value.get("levels") else {
+        let Some(Tag::Compound(levels)) = value.get(&JavaString::from("levels")) else {
             return 0;
         };
         match levels.get(&JavaString::from(id)) {
