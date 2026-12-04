@@ -833,6 +833,11 @@ impl Game<'_> {
     pub(super) fn entity_client_player_uuid(&self, entity: EntityRef) -> Option<u128> {
         let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;
         let id = i32::try_from(entity.id()).ok()?;
+        if self.native_entity_read_target(entity).is_none()
+            && self.native_client_tracked(entity).is_none()
+        {
+            return None;
+        }
         remote.level_player(id).map(|(uuid, _)| uuid)
     }
 
