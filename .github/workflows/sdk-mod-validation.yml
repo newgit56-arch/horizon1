@@ -19,16 +19,23 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
   build-sdk:
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/prebuilt-game-build.yml
     with:
       commit: ${{ github.sha }}
 
   sign-sdk:
     needs: build-sdk
+    permissions:
+      contents: write
+      actions: write
     if: needs.build-sdk.outputs.needed == 'true'
     uses: ./.github/workflows/sdk-publish.yml
     with:
@@ -74,12 +81,23 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
 
-      - name: Download the full-game SDK and its ephemeral signature
+      - name: Download the indexed SDK assets
         uses: actions/download-artifact@v4
         with:
-          pattern: sdk-*
-          path: sdk-artifacts
-          merge-multiple: false
+          name: sdk-release
+          path: sdk-artifacts/sdk-release
+
+      - name: Download the SDK signature
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk-signature
+          path: sdk-artifacts/sdk-signature
+
+      - name: Download the ephemeral validation key
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk-ephemeral.pub
+          path: sdk-artifacts/sdk-ephemeral.pub
 
       - name: Prepare the local verified SDK mirror
         shell: bash
