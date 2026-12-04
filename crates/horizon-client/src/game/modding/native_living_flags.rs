@@ -50,7 +50,8 @@ impl Game<'_> {
     /// inactive guests) and mobs read their own stored body counter. None
     /// for an armor stand or the dragon.
     pub(super) fn living_gliding_ticks(&self, living: LivingRef) -> Option<i32> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_mob_target(living))? {
             Target::Player => Some(self.player.as_ref()?.fall_fly_ticks),
             Target::Guest(conn) => Some(
                 self.command_guest(conn)?
@@ -73,7 +74,8 @@ impl Game<'_> {
     /// answer from their fall-flying flag, a mob from its own. None for an
     /// armor stand or the dragon: the game keeps no glide for them.
     pub(super) fn living_is_gliding(&self, living: LivingRef) -> Option<bool> {
-        match self.native_living_read_target(living)? {
+        match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_mob_target(living))? {
             Target::Player => Some(self.player.as_ref()?.fall_flying),
             Target::Guest(conn) => Some(self.command_guest(conn)?.fall_flying),
             Target::Mob(id) => Some(

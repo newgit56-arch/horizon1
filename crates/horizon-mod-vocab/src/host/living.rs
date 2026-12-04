@@ -47,15 +47,17 @@ pub trait LivingBackend {
     /// Side: both.
     /// The ticks the entity has glided (`LivingEntity.getFallFlyingTicks`),
     /// counted from 0 again the tick after the glide ends. Players (including
-    /// inactive guests) and mobs read their own stored body counter. None
-    /// for an armor stand or the dragon.
+    /// inactive guests) and mobs read their own stored body counter. On a client,
+    /// tracked living entities read the synchronized counter. None for an armor
+    /// stand or the dragon.
     #[access(WorldOnly)]
     fn living_gliding_ticks(&self, living: LivingRef) -> Option<i32>;
     /// Side: both.
     /// Whether the entity glides on elytra (`LivingEntity.isFallFlying`;
     /// Paper's `LivingEntity#isGliding`). The player in place and the guests
-    /// answer from their fall-flying flag, a mob from its own. None for an
-    /// armor stand or the dragon: the game keeps no glide for them.
+    /// answer from their fall-flying flag, a mob from its own. On a client,
+    /// tracked living entities read the synchronized flag. None for an armor
+    /// stand or the dragon: the game keeps no glide for them.
     #[access(WorldOnly)]
     fn living_is_gliding(&self, living: LivingRef) -> Option<bool>;
     /// Side: both.

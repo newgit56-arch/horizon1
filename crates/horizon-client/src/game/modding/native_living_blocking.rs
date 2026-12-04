@@ -107,8 +107,8 @@ mod tests {
             assert!(game.living_release_using_item(zombie));
             assert_eq!(game.living_is_blocking(zombie), Some(false));
 
-            // A tracked player entity is represented by the same synchronized Mob
-            // metadata/equipment model on a client. Its active-use flag is immediate.
+            // The player entity's tracked Mob model uses the same active-use
+            // metadata and equipment representation as remote player copies.
             use horizon_items::equipment::{MAINHAND, OFFHAND};
             let player_kind = game.res.mob_types().get("minecraft:player").unwrap().clone();
             game.mobs.push(Mob::new(13, player_kind, Vec3::ZERO, 0.0));
