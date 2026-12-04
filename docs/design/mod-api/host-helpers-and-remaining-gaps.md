@@ -14,10 +14,13 @@ currently stores only the remainder item id, not a template's count or component
 returns `None`, while a known block with no item returns `Some("minecraft:air")`.
 Both reads are available on either side.
 
-`level.entities_in(host, min, max)` also works on the client's displayed level: tracked
-entities and the window's own non-spectator player are returned as readable handles.
-Other players are omitted (arismoko/horizon#3033);
-a level the client does not show, or a read before login, returns `None`.
+`level.entities_in(host, min, max)` also works on the client's displayed level:
+tracked entities (including other player entities when the server tracks them) and
+the window's own non-spectator player are returned as readable handles. A tracked
+remote player is backed by the client's synchronized entity metadata, equipment
+and active-effect model; it does not expose that player's unsynchronized full
+inventory or server-only state. A level the client does not show, or a read before
+login, returns `None`.
 A bound that is NaN or infinite returns `None` on either side, before any entity is walked;
 a minimum above its maximum is the same box with the two swapped, as vanilla's `AABB`.
 `host.experience_orbs(dimension, min, max)` takes its box the same way, with an empty list

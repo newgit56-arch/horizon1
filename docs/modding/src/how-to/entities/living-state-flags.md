@@ -9,13 +9,13 @@ no such state for reads `None` and writes `false`, as every handle does.
 Through `LivingRef`: the glide (`is_gliding`, `gliding_ticks`, `stop_gliding`), the sleep of a server player or a
 villager (`is_sleeping`, `sleeping_pos`, `start_sleeping`, `stop_sleeping`, `set_sleeping_pos`, `clear_sleeping_pos`),
 the jump of the player in place (`is_jumping`, `set_is_jumping`), climbing (`is_climbing`, the same `onClimbable`
-movement uses, including the gliding exclusion for vines), the baby read (`baby`) and shield blocking
-(`is_blocking`: `LivingEntity.isBlocking`, an item with `blocks_attacks` in use past its block delay, for players
-and mobs). Server player sleep writes
+movement uses, including the gliding exclusion for vines), the baby read (`baby`), actual sprint state (`is_sprinting`, from the synchronized entity flag for tracked remote
+players), and shield blocking (`is_blocking`: `LivingEntity.isBlocking`, true as soon as an item with
+`blocks_attacks` is actively in use, for players and mobs; no additional client-side five-tick delay is added). Server player sleep writes
 work for the integrated owner, LAN guests and dedicated-server guests in the level in place, both inside and
 outside their own turn; guests in another dimension and fake players refuse all four sleep writes without
 mutation. A suspended outer actor is unavailable during a nested turn. Glide counters and stops follow the
-same authoritative body across turns. These reads do not add client tracked-entity coverage.
+same authoritative body across turns. Client reads of tracked remote players are limited to the entity metadata and equipment the server synchronizes; fields not sent by vanilla remain unavailable.
 
 `start_sleeping` requires a bed with an available sleep shape before changing any state (a villager also refuses an
 occupied bed). It moves the sleeper onto that shape and occupies the bed. `stop_sleeping` stands the sleeper up
