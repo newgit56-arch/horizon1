@@ -1,6 +1,9 @@
 name: Temporary Tailscale Cloud PC
 
 on:
+  push:
+    branches:
+      - cloud-pc-tailscale
   workflow_dispatch:
 
 permissions:
