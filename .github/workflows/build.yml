@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       ask:
-        description: Random request id stored by the Starling gateway
+        description: Random request id stored by the serverless build worker
         required: true
         type: string
       version:
@@ -12,7 +12,11 @@ on:
         required: true
         type: string
       gateway:
-        description: Public URL of the Starling build gateway
+        description: Public HTTPS origin of the serverless build worker
+        required: true
+        type: string
+      upload_token:
+        description: One-time token authorizing this build's result upload
         required: true
         type: string
 permissions:
@@ -26,6 +30,7 @@ jobs:
       TOOLS: android-native-sdk
       ASK: ${{ inputs.ask }}
       GATEWAY: ${{ inputs.gateway }}
+      UPLOAD_TOKEN: ${{ inputs.upload_token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,23 +54,55 @@ jobs:
             ~/android
             ~/modbuild/cargo
             ~/modbuild/base
-      - name: Download sealed mod bundle from gateway
+      - name: Validate worker and download sealed mod bundle
         run: |
           [[ "$ASK" =~ ^[0-9a-f]{32}$ ]] || { echo "Invalid request id"; exit 1; }
+          [[ "$UPLOAD_TOKEN" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid upload token"; exit 1; }
           python3 - "$GATEWAY" <<'PY'
           import sys
           from urllib.parse import urlparse
           u = urlparse(sys.argv[1])
           if u.scheme != "https" or not u.netloc or u.path not in ("", "/") or u.query or u.fragment or u.username or u.password:
-              raise SystemExit("Gateway must be an HTTPS origin URL")
+              raise SystemExit("Worker must be an HTTPS origin URL")
           PY
           curl -fsSL --retry 5 --retry-all-errors "${GATEWAY%/}/v1/github/$ASK" -o mods.bin
           test -s mods.bin
-      - name: Build
+      - name: Mark build started
+        run: |
+          printf '{"state":"building"}' | curl -fsS --retry 3 \
+            -X POST "${GATEWAY%/}/v1/github/$ASK/status" \
+            -H "Authorization: Bearer $UPLOAD_TOKEN" \
+            -H "Content-Type: application/json" --data-binary @-
+      - name: Compile native mod bundle
+        id: compile
+        continue-on-error: true
         env:
           MOD_BUILD_SECONDS: '3200'
         run: python3 tools/mod_build_once.py mods.bin "$COMMIT" result
+      - name: Return result directly to serverless worker
+        if: always()
+        run: |
+          mkdir -p result
+          if [[ ! -s result/status.json ]]; then
+            printf '{"state":"failed","error":"The GitHub runner did not produce a build status (exit code: %s)."}' \
+              "${{ steps.compile.outcome }}" > result/status.json
+          fi
+          curl -fsS --retry 3 \
+            -X POST "${GATEWAY%/}/v1/github/$ASK/status" \
+            -H "Authorization: Bearer $UPLOAD_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @result/status.json
+          state=$(python3 -c 'import json; print(json.load(open("result/status.json")).get("state", ""))')
+          if [[ "$state" == "done" ]]; then
+            test -s result/libhorizon_android.so
+            curl -fsS --retry 3 \
+              -X PUT "${GATEWAY%/}/v1/github/$ASK/lib" \
+              -H "Authorization: Bearer $UPLOAD_TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary @result/libhorizon_android.so
+          fi
       - uses: actions/upload-artifact@v4
+        if: steps.compile.outcome == 'success' && hashFiles('result/libhorizon_android.so') != ''
         with:
           name: result
           path: result/
