@@ -1,4 +1,7 @@
-//! A player's attack strength for native server mods, through a `PlayerRef`:
+//! Attack-strength reads for native mods. Client mods read their own charge through
+//! `ClientHost::local_attack_strength_scale(partial)`; server mods read a player through
+//! `PlayerRef::attack_strength_scale(partial)`. Both use the same vanilla ticker, effective
+//! main-hand speed and partial-tick calculation as `Player.getAttackStrengthScale(partial).`
 //! `Player.getAttackStrengthScale(partial)`, the charge `Player.attack` reads
 //! at its start (`attack_entity` fires before that, and before the swing
 //! resets the ticker). Reads return None for a stale handle or a player who
