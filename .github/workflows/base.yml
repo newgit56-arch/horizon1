@@ -1,6 +1,9 @@
 name: base
-run-name: base ${{ inputs.version }}
+run-name: base ${{ inputs.version || '0.9.0' }}
 on:
+  push:
+    branches:
+      - starling-mod-builds
   workflow_dispatch:
     inputs:
       version:
@@ -10,14 +13,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: base-${{ inputs.version }}
+  group: base-${{ inputs.version || '0.9.0' }}
   cancel-in-progress: false
 jobs:
   base:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ inputs.version || '0.9.0' }}
       TOOLS: android-native-sdk
     steps:
       - uses: actions/checkout@v4
