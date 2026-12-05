@@ -46,7 +46,6 @@ jobs:
           # The history, to find the SDK published before this one on it.
           fetch-depth: 0
           persist-credentials: false
-          repository: newgit55-arch/horizon
           ref: ${{ inputs.commit }}
       - name: The launcher's pinned Rust
         id: rust
@@ -119,7 +118,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: newgit55-arch/horizon
           ref: ${{ inputs.commit }}
           sparse-checkout: tools/ci/sign_release.sh
           sparse-checkout-cone-mode: false
@@ -167,12 +165,11 @@ jobs:
       contents: write  # the sdk-<sha> release
     env:
       GH_TOKEN: ${{ github.token }}
-      GH_REPO: newgit55-arch/horizon
+      GH_REPO: ${{ github.repository }}
       PUBLISH: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: newgit55-arch/horizon
           ref: ${{ inputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@v4
@@ -191,7 +188,7 @@ jobs:
       - name: The signature, checked as the launcher checks it
         run: |
           key=(); [[ "$PUBLISH" != true ]] && key=(--key "$(cat key/ephemeral.pub)")
-          cargo run --locked --quiet -p horizon-release-sign -- verify --repository "newgit55-arch/horizon" --tag "$TAG" \
+          cargo run --locked --quiet -p horizon-release-sign -- verify --repository "$GITHUB_REPOSITORY" --tag "$TAG" \
             --publishing "${key[@]}" dist
       - name: Exactly the assets a Nightly needs
         run: |
