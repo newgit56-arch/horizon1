@@ -1,0 +1,140 @@
+name: Publish existing Horizon SDK to horizon1
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-horizon-sdk-horizon1
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: horizon-release
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      COMMIT: 00c9f7773c3180f8be0127b2902f81a9ef8b38bc
+      TAG: sdk-00c9f7773c3180f8be0127b2902f81a9ef8b38bc
+      SOURCE_RUN_ID: '47461684423'
+      TARGET_REPOSITORY: newgit56-arch/horizon1
+      GH_REPO: newgit56-arch/horizon1
+      GH_TOKEN: ${{ secrets.HORIZON_TOKEN }}
+    steps:
+      - name: Check required credentials without printing them
+        env:
+          HORIZON_TOKEN: ${{ secrets.HORIZON_TOKEN }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_SIGNING_KEY_NEXT: ${{ secrets.RELEASE_SIGNING_KEY_NEXT }}
+        run: |
+          set -euo pipefail
+          test -n "$HORIZON_TOKEN" || { echo "::error::Missing HORIZON_TOKEN secret"; exit 1; }
+          test -n "$RELEASE_SIGNING_KEY" || { echo "::error::Missing RELEASE_SIGNING_KEY secret"; exit 1; }
+
+      - name: Check out the exact Horizon source commit
+        uses: actions/checkout@v4
+        with:
+          repository: newgit56-arch/horizon1
+          ref: 00c9f7773c3180f8be0127b2902f81a9ef8b38bc
+          token: ${{ secrets.HORIZON_TOKEN }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Confirm the source commit is on the SDK release branch
+        env:
+          HORIZON_TOKEN: ${{ secrets.HORIZON_TOKEN }}
+        run: |
+          set -euo pipefail
+          auth=$(printf "x-access-token:%s" "$HORIZON_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --no-tags https://github.com/newgit56-arch/horizon1.git +refs/heads/api-3e-design-structure:refs/remotes/horizon/api-3e-design-structure
+          git merge-base --is-ancestor "$COMMIT" refs/remotes/horizon/api-3e-design-structure
+
+      - name: Install the launcher's pinned Rust
+        id: rust
+        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: sdk-publish-existing
+
+      - name: Download the existing SDK build legs from Horizon
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sdk-leg-*
+          path: legs
+          repository: newgit56-arch/horizon1
+          run-id: 47461684423
+          github-token: ${{ secrets.HORIZON_TOKEN }}
+
+      - name: Gather the platform assets
+        run: python3 tools/prebuilt_game.py gather legs dist
+
+      - name: Build and archive the SDK API source
+        run: |
+          python3 tools/sdk_api_source.py build "$RUNNER_TEMP/api-source"
+          python3 tools/sdk_api_source.py archive "$RUNNER_TEMP/api-source" dist/api-source.tar.xz
+
+      - name: Compare against the previous published SDK
+        id: previous
+        run: |
+          set -euo pipefail
+          previous=$(python3 tools/ci/nightly.py sdk-previous "$COMMIT" previous-surface.json)
+          echo "build=$previous" >> "$GITHUB_OUTPUT"
+          if [ -z "$previous" ]; then
+            echo "### No previous SDK found on this commit's history" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p base
+          if git cat-file -e "$previous:crates/horizon-mod-vocab/changes" 2>/dev/null; then
+            git archive "$previous" crates/horizon-mod-vocab/changes | tar -x -C base
+          fi
+          cargo run --locked --release -q -p horizon-mod-api-gen --bin horizon-stage -- surface-diff \
+            previous-surface.json dist/surface.json --notes crates/horizon-mod-vocab/changes \
+            --base-notes base/crates/horizon-mod-vocab/changes --json surface-diff.json \
+            | tee -a "$GITHUB_STEP_SUMMARY" \
+            || echo "::warning::A change note names an id that did not change"
+          test -s surface-diff.json
+
+      - name: Write sdk.json over every asset
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.build }}
+        run: python3 tools/prebuilt_game.py index dist ${PREVIOUS:+--previous "$PREVIOUS" surface-diff.json}
+
+      - name: Sign SHA256SUMS with the production release key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_SIGNING_KEY_NEXT: ${{ secrets.RELEASE_SIGNING_KEY_NEXT }}
+        run: bash tools/ci/sign_release.sh "$TAG" dist/*
+
+      - name: Verify the signature exactly as the launcher does
+        run: |
+          cargo run --locked --quiet -p horizon-release-sign -- verify \
+            --repository "$TARGET_REPOSITORY" --tag "$TAG" --publishing dist
+
+      - name: Verify the exact Nightly asset set
+        run: |
+          expected=$(python3 tools/ci/nightly.py sdk-assets | sort)
+          actual=$(ls dist | sort)
+          if [ "$expected" != "$actual" ]; then
+            echo "::error::Asset set mismatch. Expected: $expected ; found: $actual"
+            exit 1
+          fi
+
+      - name: Publish the signed SDK release to Horizon
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create "$TAG" dist/* --target "$COMMIT" --prerelease --latest=false \
+            --title "Mod SDK ${COMMIT::10}" \
+            --notes "The mod SDK of game build $COMMIT: sdk.json lists every asset; SHA256SUMS is signed for $TAG."
