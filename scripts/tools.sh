@@ -12,7 +12,13 @@ yes | "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --install "build-tools;35.0.0
 command -v rustup >/dev/null || { echo "rustup is missing from the GitHub runner"; exit 1; }
 bash tools/ci/rustup_install.sh --profile minimal --component rust-src --target aarch64-linux-android
 cargo install cargo-ndk --version 3.5.4 --locked
+# Populate every dependency before entering the network-isolated mod-build sandbox.
+cargo fetch --locked --manifest-path "$HOME/modbuild/source/Cargo.toml"
+MIXINS_REV=5a64af938ec86b00d53d16a408aabc0038fb3e57
+cargo install --locked --git https://github.com/horizon-rust/horizon-mixins --rev "$MIXINS_REV" \
+  --root "$HOME/modbuild/base/mixins-${MIXINS_REV:0:12}" horizon-mixins-cli
 echo "CARGO_HOME=$CARGO_HOME" >> "$GITHUB_ENV"
+echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
 echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
 echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 echo "CARGO_BUILD_JOBS=3" >> "$GITHUB_ENV"
