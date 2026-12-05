@@ -1,6 +1,6 @@
 # Starling native mod build backend
 
-This branch contains the GitHub Actions worker expected by the Starling compile gateway.
+This branch contains the GitHub Actions worker expected by the Starling compile gateway. The workflow entrypoints are also registered on the repository's default branch (`main`), because GitHub requires `workflow_dispatch` workflows to exist there; the gateway dispatches builds against `starling-mod-builds`.
 
 ## Source pin
 
@@ -22,7 +22,7 @@ The launcher must continue to use the public HTTPS gateway URL. Do not change it
 
 ## One-time cache setup
 
-After the gateway is configured, open the Actions tab in this repository, select **base**, choose **Run workflow**, and enter `0.9.0`. This creates the cache key used by player builds. The cold base build can take a long time; wait for it to finish successfully before testing a mod build.
+Open the Actions tab, select **base**, choose **Run workflow**, select branch `starling-mod-builds` in the branch dropdown, and enter `0.9.0`. This creates the cache key used by player builds. The cold base build can take a long time; wait for it to finish successfully before testing a mod build.
 
 ## Build flow
 
