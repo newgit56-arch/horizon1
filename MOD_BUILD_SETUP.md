@@ -1,32 +1,30 @@
 # Starling native mod build backend
 
-This branch contains the GitHub Actions worker expected by the Starling compile gateway. The workflow entrypoints are also registered on the repository's default branch (`main`), because GitHub requires `workflow_dispatch` workflows to exist there; the gateway dispatches builds against `starling-mod-builds`.
+This branch contains the GitHub Actions worker that compiles native mods for Starling 0.9.0. The public request endpoint is a Cloudflare Worker in the Starling repository; GitHub Actions runners perform the expensive compilation.
 
 ## Source pin
 
 `versions.json` pins Starling 0.9.0 to the exact source commit used by both cache preparation and player builds. Update that pin only when intentionally moving the build to a new Starling source revision, then rebuild the base cache.
 
-The workflow fetches mod bytes from the gateway's private request endpoint at `/v1/github/<ask>`. It does not put request contents or credentials in GitHub releases. The workflow uploads a short-lived `result` artifact containing `status.json` and, on success, `libhorizon_android.so`.
+## Request and result flow
 
-## Gateway deployment configuration
+1. Starling posts the raw native-mod bundle to the Worker at `POST /v1/build?version=0.9.0`.
+2. The Worker stores the bundle in R2, creates a one-time upload token, and dispatches this repository's `build.yml` workflow.
+3. The runner downloads the bundle from `GET /v1/github/<ask>`, compiles it in the isolated sandbox, and posts its status and library back to the Worker.
+4. The Worker verifies the library's byte size and SHA-256 before serving `GET /v1/job/<job>/lib` to Starling.
 
-Deploy the matching `packaging/android/mod_build_gateway.py` from the `newgit56-arch/starling` repository with these environment values:
+The workflow does not need a public gateway VM or a GitHub release artifact download. The short-lived Actions artifact is retained only as a debugging fallback when a successful build completes.
 
-- `GITHUB_BUILDS_REPO=newgit56-arch/horizon1`
-- `GITHUB_BUILD_REF=starling-mod-builds`
-- `GITHUB_BUILD_WORKFLOW=build.yml`
-- `GITHUB_VERSIONS=0.9.0` (so 0.9.0 requests are routed to GitHub runners)
+## Worker deployment
 
-Keep the existing secure gateway settings for `GATEWAY_PUBLIC_URL`, `STATE_DIRECTORY`, and the GitHub token credential. The GitHub token must be able to dispatch Actions workflows, read workflow runs/artifacts, and read repository contents in this repository. Do not put that token in workflow inputs or commit it.
+The matching Cloudflare Worker source and deployment instructions are in `newgit56-arch/starling/packaging/android/cloudflare-worker/`. Deploy it with the name `starling-compile` and configure its GitHub token as a Cloudflare Worker secret. The token needs Actions read/write and Contents read on `newgit56-arch/horizon1`; never put it in source or workflow inputs.
 
-The launcher must continue to use the public HTTPS gateway URL. Do not change its build-server URL until this gateway deployment is actually live.
+The Worker must be reachable at the HTTPS origin Starling uses. The current published endpoint is `https://starling-compile.starling-client.workers.dev`. If deploying under another Cloudflare account/subdomain, set that URL as Starling's custom native-mod build server.
 
-## One-time cache setup
+## Base cache
 
-Open the Actions tab, select **base**, choose **Run workflow**, select branch `starling-mod-builds` in the branch dropdown, and enter `0.9.0`. This creates the cache key used by player builds. The cold base build can take a long time; wait for it to finish successfully before testing a mod build.
+The `base` workflow is triggered automatically when `starling-mod-builds` changes. It prepares the pinned game's clean cache and stores it under `base-<COMMIT>`. Wait for this run to finish successfully before testing player builds. A failed base run means player builds will fail at cache restore or sandbox setup.
 
-## Build flow
+## Security
 
-The gateway dispatches `build.yml` with `ask`, `version`, and `gateway`. The workflow downloads the corresponding sealed request from the gateway, compiles it in the isolated runner, and uploads the `result` artifact. The gateway then verifies the artifact and serves the library to the launcher.
-
-This branch is not live merely because these files exist: the gateway deployment and initial base-cache workflow are required.
+The Worker generates a separate, unguessable upload token for each request. It is passed to the matching Actions run and authorizes only that request's status and library upload. Keep the GitHub credential in Cloudflare secrets. Add Cloudflare rate limiting to `POST /v1/build` and an R2 lifecycle rule for temporary `mods/` and `results/` objects before public use.
