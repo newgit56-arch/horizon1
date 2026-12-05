@@ -1,0 +1,74 @@
+name: build
+run-name: build ${{ inputs.ask }}
+on:
+  workflow_dispatch:
+    inputs:
+      ask:
+        description: Random request id stored by the Starling gateway
+        required: true
+        type: string
+      version:
+        description: Starling game version
+        required: true
+        type: string
+      gateway:
+        description: Public URL of the Starling build gateway
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      VERSION: ${{ inputs.version }}
+      TOOLS: android-native-sdk
+      ASK: ${{ inputs.ask }}
+      GATEWAY: ${{ inputs.gateway }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Prepare source and build tools
+        run: bash scripts/prepare.sh
+      - name: Make room
+        run: |
+          rm -rf "$HOME/.rustup" "$HOME/.cargo"
+          bash scripts/room.sh
+      - uses: actions/cache/restore@v4
+        with:
+          key: base-${{ env.COMMIT }}
+          fail-on-cache-miss: true
+          path: |
+            ~/.rustup
+            ~/android
+            ~/modbuild/cargo
+            ~/modbuild/base
+      - name: Download sealed mod bundle from gateway
+        run: |
+          case "$ASK" in
+            (*[!0-9a-f]*|'') echo "Invalid request id"; exit 1 ;;
+          esac
+          test "${#ASK}" -eq 32
+          case "$GATEWAY" in
+            https://*) ;;
+            *) echo "Gateway must use HTTPS"; exit 1 ;;
+          esac
+          curl -fsSL --retry 5 --retry-all-errors "$GATEWAY/v1/github/$ASK" -o mods.bin
+          test -s mods.bin
+      - name: Build
+        env:
+          MOD_BUILD_SECONDS: '3200'
+        run: python3 tools/mod_build_once.py mods.bin "$COMMIT" result
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result
+          path: result/
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
