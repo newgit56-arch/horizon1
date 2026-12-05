@@ -136,6 +136,25 @@ pub trait EntitiesBackend {
     /// Side: client.
     #[access(WorldOnly)]
     fn entity_client_player_uuid(&self, entity: EntityRef) -> Option<u128>;
+    /// The last game mode the server sent for this tracked player, including players
+    /// removed from the tab list while their entity remains tracked. None for non-players,
+    /// stale entities, or before the server supplies player-info game-mode data.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_player_game_mode(&self, entity: EntityRef) -> Option<GameMode>;
+    /// Whether this tracked player is in creative mode, from the server's player-info data.
+    /// None for non-players, stale entities, or before game mode is synchronized.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_player_is_creative(&self, entity: EntityRef) -> Option<bool>;
+    /// Whether this tracked player is known to be invulnerable. The local player reads the
+    /// server's PlayerAbilities invulnerable bit. For remote players, creative and spectator
+    /// modes are known invulnerable under vanilla rules; survival/adventure return None because
+    /// vanilla does not send other players' invulnerable ability bit to observers.
+    /// None means the state is not synchronized, not that the player is vulnerable.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_player_is_invulnerable(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.
     /// The entity's name as plain text (`Entity.getName`): its custom name,
     /// a player's name, else its type's name. On a client (API
