@@ -1,4 +1,5 @@
 name: base
+# Rebuild the cache whenever the pinned Starling source revision changes.
 run-name: base ${{ inputs.version || '0.9.0' }}
 on:
   push:
