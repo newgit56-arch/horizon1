@@ -10,7 +10,7 @@ use super::{Game, commands::Target};
 use horizon_client::mobs::{Mob, Species, sync};
 use horizon_client::motion::PlayerMotion;
 use horizon_client::pose::Pose;
-use mod_api::EntityRef;
+use mod_api::{EntityRef, LivingRef};
 
 /// `Pose`'s serialized names by id (`Pose.STANDING` is 0).
 pub(super) const POSES: [&str; 18] = [
@@ -63,9 +63,12 @@ enum Body<'a> {
 }
 
 impl Game<'_> {
-    /// The player's body or the mob a handle names, or its target.
+    /// The player's body or a tracked mob mirror a handle names, or its target.
     fn native_entity_body(&self, entity: EntityRef) -> Option<Body<'_>> {
-        self.native_target_body(self.native_entity_target(entity)?)
+        let target = self
+            .native_entity_read_target(entity)
+            .or_else(|| self.native_living_remote_mob_target(LivingRef::new(entity)))?;
+        self.native_target_body(target)
     }
 
     fn native_target_body(&self, target: Target) -> Option<Body<'_>> {
@@ -100,12 +103,7 @@ impl Game<'_> {
     /// cat or ocelot dashing after its target (their shared sprinting flag);
     /// false for the other kinds.
     pub(super) fn entity_is_sprinting(&self, entity: EntityRef) -> Option<bool> {
-        let target = if self.is_logical_server() {
-            self.native_entity_target(entity)?
-        } else {
-            self.native_entity_read_target(entity)?
-        };
-        Some(match self.native_target_body(target)? {
+        Some(match self.native_entity_body(entity)? {
             Body::Player(p) => p.sprinting,
             Body::Mob(m) => m.extra.sprinting,
             _ => false,
@@ -400,8 +398,14 @@ impl Game<'_> {
     /// invisibility effect on a player or a mob, a mob's or an armor stand's
     /// flag.
     pub(super) fn entity_is_invisible(&self, entity: EntityRef) -> Option<bool> {
-        match self.native_entity_target(entity)? {
-            Target::Player => Some(self.potions.effects.get("invisibility").is_some()),
+        let target = self
+            .native_entity_read_target(entity)
+            .or_else(|| self.native_living_remote_mob_target(LivingRef::new(entity)))?;
+        match target {
+            Target::Player => Some(
+                self.potions.effects.get("invisibility").is_some()
+                    || self.remote.as_ref().is_some_and(|remote| remote.own_invisible),
+            ),
             Target::Guest(conn) => Some(
                 self.command_guest(conn)?
                     .effects

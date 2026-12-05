@@ -53,6 +53,8 @@ pub use registry_inventory::Inventory as RegistryInventory;
 pub(crate) static TEST_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 const PREFIX: &str = "native-";
+/// Repository whose signed game-build SDKs this forked launcher consumes.
+const SDK_REPOSITORY: &str = "newgit55-arch/horizon";
 // A staging change invalidates both installed builds and patched-source snapshots.
 const STAGING: &str = "area-aware-mixins-input-v1";
 /// horizon-mixins, for bundles that don't name the revision they were tested with.
@@ -718,7 +720,7 @@ pub fn revision_of(version: &str) -> Result<String, String> {
     sdk_cache::build_of(
         version,
         &sdk_cache::Base::from_env(),
-        &horizon_release_sign::sdk_keys_for(backend::REPO),
+        &horizon_release_sign::sdk_keys_for(SDK_REPOSITORY),
     )
     .map_err(|refusal| refusal.to_string())
 }
@@ -1958,7 +1960,7 @@ fn pipeline(
     let revision = build_revision(base, built_on.as_ref())?;
     let developer = crate::developer_install::is_developer(origin);
     let sdk_base = sdk_cache::Base::from_env();
-    let keys = horizon_release_sign::sdk_keys_for(backend::REPO);
+    let keys = horizon_release_sign::sdk_keys_for(SDK_REPOSITORY);
     // A developer install's checkout has no published surface to test against: its mods are
     // made for it exactly. Any other build tests each mod made for another build (SDK design §10).
     let sdk = if developer {

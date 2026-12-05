@@ -141,11 +141,30 @@ impl Game<'_> {
         true
     }
     /// `Entity.isSpectator`: true for a player in spectator mode, false for
-    /// every other entity.
+    /// every other entity. Remote client players use the last player-info game
+    /// mode sent by the server, retained after tab-list removal.
     pub(super) fn entity_spectator(&self, entity: EntityRef) -> Option<bool> {
-        Some(match self.native_entity_target(entity)? {
+        if self.is_logical_server() {
+            return Some(match self.native_entity_target(entity)? {
+                Target::Player => self.spectator(),
+                Target::Guest(conn) => self.command_guest(conn)?.game_mode == 3,
+                _ => false,
+            });
+        }
+        let target = self
+            .native_entity_read_target(entity)
+            .or_else(|| self.native_living_remote_mob_target(mod_api::LivingRef::new(entity)))?;
+        Some(match target {
             Target::Player => self.spectator(),
-            Target::Guest(conn) => self.command_guest(conn)?.game_mode == 3,
+            Target::Mob(id) => {
+                let remote = self.remote.as_ref()?;
+                let id = i32::try_from(id).ok()?;
+                if remote.level_player(id).is_none() {
+                    false
+                } else {
+                    remote.level_player_game_mode(id)? == 3
+                }
+            }
             _ => false,
         })
     }

@@ -94,6 +94,21 @@ pub trait PlayersClientHost {
     /// came yet.
     #[access(WorldOnly)]
     fn last_passage_refusal(&self) -> Option<(PassageId, PassageCrossRefusal)>;
+    /// Side: client.
+    /// The local player's exact vanilla attack charge for `partial`, using the same ticker
+    /// and effective main-hand speed as the HUD and attack path. None without a player or for
+    /// a non-finite partial tick.
+    #[access(WorldOnly)]
+    fn local_attack_strength_scale(&self, partial: f32) -> Option<f32>;
+    /// Side: client.
+    /// The local player's exact `fallDistance`, in blocks, from its live motion state.
+    #[access(WorldOnly)]
+    fn local_fall_distance(&self) -> Option<f64>;
+    /// Side: client.
+    /// Vanilla's local critical-hit eligibility gate, including fall distance, ground,
+    /// climbable, water, blindness, passenger state and the attack-strength threshold.
+    #[access(WorldOnly)]
+    fn local_critical_hit_eligible(&self) -> Option<bool>;
 }
 /// The handles' reads of the `players` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait
@@ -349,13 +364,15 @@ pub trait PlayersBackend {
     /// local player's inventory is available.
     #[access(WorldOnly)]
     fn player_inventory(&self, player: PlayerRef) -> Option<Vec<ItemStack>>;
-    /// Side: server.
+    /// Side: both.
     /// The player's non-empty inventory slots by `Inventory`'s numbers, with their
     /// components: 0 to 35 the main inventory (0 to 8 the hotbar), 36 feet, 37 legs, 38
     /// chest, 39 head, 40 the off hand, 41 body and 42 saddle
     /// (`Inventory.EQUIPMENT_SLOT_MAPPING`), lowest first. The numbers
     /// `player_set_inventory_slot` takes, and for 0 to 35 the `Slot` of a saved player's
-    /// `Inventory` list. None for a player that is not online (stale handle) and on a client.
+    /// `Inventory` list. On a client, this is available only for the local player; vanilla
+    /// does not synchronize other players' main inventory or hotbar. None for a stale,
+    /// offline, remote-client or unavailable player.
     #[access(WorldOnly)]
     fn player_inventory_slots(&self, player: PlayerRef) -> Option<Vec<(u32, ItemStack)>>;
     /// Side: server.

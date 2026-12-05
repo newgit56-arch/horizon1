@@ -119,6 +119,42 @@ pub trait EntitiesBackend {
     /// them. API 386.
     #[access(WorldOnly)]
     fn entity_tags(&self, entity: EntityRef) -> Option<Vec<String>>;
+
+    /// A tracked entity's UUID as the client received it from the server.
+    /// This is a read-only client identity lookup: it never creates or changes a UUID.
+    /// For players this is the profile UUID; for other tracked entities it is the UUID
+    /// from the entity's spawn/state record. None for a stale, untracked or unknown entity,
+    /// or on a server. Vanilla does not send remote players' main inventory with this identity.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_uuid(&self, entity: EntityRef) -> Option<u128>;
+
+    /// The profile UUID for an entity that the client has identified as a player
+    /// through server player-info state. Unlike `entity_client_uuid`, this never returns
+    /// a mob/projectile UUID and can be used to classify remote players without username
+    /// heuristics. None until the corresponding player-info record is available.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_player_uuid(&self, entity: EntityRef) -> Option<u128>;
+    /// The last game mode the server sent for this tracked player, including players
+    /// removed from the tab list while their entity remains tracked. None for non-players,
+    /// stale entities, or before the server supplies player-info game-mode data.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_player_game_mode(&self, entity: EntityRef) -> Option<GameMode>;
+    /// Whether this tracked player is in creative mode, from the server's player-info data.
+    /// None for non-players, stale entities, or before game mode is synchronized.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_player_is_creative(&self, entity: EntityRef) -> Option<bool>;
+    /// Whether this tracked player is known to be invulnerable. The local player reads the
+    /// server's PlayerAbilities invulnerable bit. For remote players, creative and spectator
+    /// modes are known invulnerable under vanilla rules; survival/adventure return None because
+    /// vanilla does not send other players' invulnerable ability bit to observers.
+    /// None means the state is not synchronized, not that the player is vulnerable.
+    /// Side: client.
+    #[access(WorldOnly)]
+    fn entity_client_player_is_invulnerable(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.
     /// The entity's name as plain text (`Entity.getName`): its custom name,
     /// a player's name, else its type's name. On a client (API
@@ -418,9 +454,10 @@ pub trait EntitiesBackend {
     /// items and experience orbs `Ambient`; every other entity `Neutral`.
     #[access(WorldOnly)]
     fn entity_sound_source(&self, entity: EntityRef) -> Option<SoundSource>;
-    /// Side: server.
+    /// Side: both.
     /// `Entity.isSpectator`: true for a player in spectator mode, false for
-    /// every other entity.
+    /// every other entity. On clients, remote players use the last game mode the
+    /// server sent for their profile, retained after tab-list removal.
     #[access(WorldOnly)]
     fn entity_spectator(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.
@@ -429,9 +466,9 @@ pub trait EntitiesBackend {
     /// False for non-player entities, None for a stale or unreachable handle.
     #[access(WorldOnly)]
     fn entity_is_shift_key_down(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
-    /// Whether the entity crouches (`Entity.isCrouching`: the crouching
-    /// pose).
+    /// Side: both.
+    /// Whether the entity crouches (`Entity.isCrouching`: the crouching pose).
+    /// On clients, tracked entities use their last synchronized or predicted pose.
     #[access(WorldOnly)]
     fn entity_is_crouching(&self, entity: EntityRef) -> Option<bool>;
     /// Side: both.
@@ -458,23 +495,23 @@ pub trait EntitiesBackend {
     /// client, reads its own copy as `entity_fluid_heights` does.
     #[access(WorldOnly)]
     fn entity_eye_fluid(&self, entity: EntityRef) -> Option<Option<String>>;
-    /// Side: server.
+    /// Side: both.
     /// Whether the entity touched water at its last fluid update
-    /// (`Entity.isInWater`): players and mobs.
+    /// (`Entity.isInWater`): players and mobs. On clients, reads the local predicted
+    /// state or a tracked entity's last client fluid update.
     #[access(WorldOnly)]
     fn entity_is_in_water(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
-    /// Whether the entity is in lava (`Entity.isInLava`): players and mobs.
+    /// Side: both.
+    /// Whether the entity is in lava (`Entity.isInLava`): players and mobs. On clients,
+    /// reads the local predicted state or a tracked entity's last client fluid update.
     #[access(WorldOnly)]
     fn entity_is_in_lava(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
-    /// Whether the entity's type never burns (`EntityType.fireImmune`):
-    /// players and mobs.
+    /// Side: both.
+    /// Whether the entity's type never burns (`EntityType.fireImmune`): players and mobs.
     #[access(WorldOnly)]
     fn entity_fire_immune(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
-    /// The ticks the entity burns for (`Entity.getRemainingFireTicks`):
-    /// players, mobs, armor stands and items.
+    /// Side: both.
+    /// The ticks the entity burns for (`Entity.getRemainingFireTicks`): players, mobs, armor stands and items.
     #[access(WorldOnly)]
     fn entity_fire_ticks(&self, entity: EntityRef) -> Option<i32>;
     /// Side: server.
@@ -483,29 +520,29 @@ pub trait EntitiesBackend {
     /// kinds its portal walk carries (zero when it keeps no state for one).
     #[access(WorldOnly)]
     fn entity_portal_cooldown(&self, entity: EntityRef) -> Option<i32>;
-    /// Side: server.
+    /// Side: both.
     /// The entity's air (`Entity.getAirSupply`): players and mobs.
     #[access(WorldOnly)]
     fn entity_air_supply(&self, entity: EntityRef) -> Option<i32>;
-    /// Side: server.
+    /// Side: both.
     /// The most air the entity holds (`Entity.getMaxAirSupply`): 300, a
     /// dolphin's 4800, an axolotl's 6000.
     #[access(WorldOnly)]
     fn entity_max_air_supply(&self, entity: EntityRef) -> Option<i32>;
-    /// Side: server.
+    /// Side: both.
     /// Whether the mob makes no sounds (`Entity.isSilent`, its `Silent`
     /// tag); false for a player.
     #[access(WorldOnly)]
     fn entity_is_silent(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// Returns the mob's persistent glowing tag (`Entity.hasGlowingTag`).
     #[access(WorldOnly)]
     fn entity_glowing(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// Returns the mob's no-gravity flag (`Entity.isNoGravity`).
     #[access(WorldOnly)]
     fn entity_no_gravity(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// Returns the entity's frozen ticks (`Entity.getTicksFrozen`).
     #[access(WorldOnly)]
     fn entity_ticks_frozen(&self, entity: EntityRef) -> Option<i32>;
@@ -514,13 +551,13 @@ pub trait EntitiesBackend {
     /// experience orbs and minecarts. Wraps as vanilla's `int` does.
     #[access(WorldOnly)]
     fn entity_tick_count(&self, entity: EntityRef) -> Option<i32>;
-    /// Side: server.
+    /// Side: both.
     /// Whether the entity's model is hidden (`Entity.isInvisible`): the
     /// invisibility effect on a player or a mob, a mob's or an armor stand's
     /// flag.
     #[access(WorldOnly)]
     fn entity_is_invisible(&self, entity: EntityRef) -> Option<bool>;
-    /// Side: server.
+    /// Side: both.
     /// The entity's pose (`Entity.getPose`) as `Pose` names it: `standing`,
     /// `crouching`, `swimming`, `sleeping`, a warden's `roaring`... Kinds
     /// with no pose stand.

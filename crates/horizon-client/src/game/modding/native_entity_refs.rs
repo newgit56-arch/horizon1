@@ -28,7 +28,7 @@ use horizon_items::items::ItemStack;
 use horizon_world::registry::BlockStateId;
 use mod_api::{
     BlockFace, BlockShapeKind, BlockUpdateFlags, ClipBlock, ClipFluid, ClipHit, DimensionKey,
-    EntityRayHit, EntityRef, LevelRef, NeighbourUpdate,
+    EntityRayHit, EntityRef, GameMode, LevelRef, NeighbourUpdate,
 };
 
 /// The engine's direction of a mod API block face.
@@ -829,6 +829,81 @@ impl Game<'_> {
             }
         }
     }
+    /// Return only profile UUIDs found in the client's player-info table.
+    pub(super) fn entity_client_player_uuid(&self, entity: EntityRef) -> Option<u128> {
+        let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;
+        let id = i32::try_from(entity.id()).ok()?;
+        if self.native_entity_read_target(entity).is_none()
+            && self.native_client_tracked(entity).is_none()
+        {
+            return None;
+        }
+        remote.level_player(id).map(|(uuid, _)| uuid)
+    }
+
+    /// The last game mode the server sent for a tracked player entity.
+    pub(super) fn entity_client_player_game_mode(&self, entity: EntityRef) -> Option<GameMode> {
+        let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;
+        let id = i32::try_from(entity.id()).ok()?;
+        if self.native_entity_read_target(entity).is_none()
+            && self.native_client_tracked(entity).is_none()
+        {
+            return None;
+        }
+        GameMode::from_id(remote.level_player_game_mode(id)?)
+    }
+
+    /// Whether a tracked player is creative, using the server's player-info game mode.
+    pub(super) fn entity_client_player_is_creative(&self, entity: EntityRef) -> Option<bool> {
+        let mode = self.entity_client_player_game_mode(entity)?;
+        Some(mode == GameMode::Creative)
+    }
+
+    /// The best authoritative invulnerability answer available to this client.
+    /// The local player's PlayerAbilities packet carries the exact bit. For other players,
+    /// vanilla only lets observers infer the standard creative/spectator immunity from game mode.
+    pub(super) fn entity_client_player_is_invulnerable(&self, entity: EntityRef) -> Option<bool> {
+        let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;
+        let id = i32::try_from(entity.id()).ok()?;
+        if self.native_entity_read_target(entity).is_none()
+            && self.native_client_tracked(entity).is_none()
+        {
+            return None;
+        }
+        let (uuid, _) = remote.level_player(id)?;
+        if id == remote.entity_id && uuid == remote.profile {
+            return Some(self.player.as_ref()?.invulnerable);
+        }
+        match remote.level_player_game_mode(id)? {
+            1 | 3 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// A read-only client lookup of the UUID the server assigned to a tracked entity.
+    pub(super) fn entity_client_uuid(&self, entity: EntityRef) -> Option<u128> {
+        let remote = self.remote.as_ref().filter(|remote| remote.logged_in)?;
+        let id = i32::try_from(entity.id()).ok()?;
+        if self.native_entity_read_target(entity).is_none()
+            && self.native_client_tracked(entity).is_none()
+        {
+            return None;
+        }
+        if let Some(words) =
+            self.known_resident_entity_uuid_at(self.native_level_key(), entity.id())
+        {
+            return Some(uuid_from_words(words));
+        }
+        if let Some((uuid, _)) = remote.level_player(id) {
+            return Some(uuid);
+        }
+        self.persist
+            .uuids
+            .get(&entity.id())
+            .copied()
+            .map(uuid_from_words)
+    }
+
     /// The entity's UUID (`Entity.getUUID`), the one it is saved with; an
     /// entity that has none yet gets it now, as a new vanilla entity does.
     /// On a client, the one the server added it with (a player's is its

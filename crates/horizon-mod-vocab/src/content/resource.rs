@@ -189,6 +189,44 @@ impl ItemResource {
     pub fn value(&self, host: &dyn Host, id: &ComponentId) -> Option<Tag> {
         self.value_id(host, id.as_str())
     }
+
+    /// All effective saved enchantment levels on this item, in the component's
+    /// stored order. Reads the item's default component plus this stack's patch.
+    /// This does not invoke `GetEnchantmentLevelEvent`.
+    pub fn enchantment_levels(&self, host: &dyn Host) -> Vec<(String, u32)> {
+        self.component_enchantment_levels(host, "minecraft:enchantments")
+    }
+
+    /// All saved stored-enchantment levels, used by enchanted books.
+    pub fn stored_enchantment_levels(&self, host: &dyn Host) -> Vec<(String, u32)> {
+        self.component_enchantment_levels(host, "minecraft:stored_enchantments")
+    }
+
+    fn component_enchantment_levels(&self, host: &dyn Host, component: &str) -> Vec<(String, u32)> {
+        enchantment_levels_from_component(self.value_id(host, component))
+    }
+
+    /// The effective level of enchantment `id` on this item
+    /// (`ItemStack.getEnchantmentLevel`), reading the stack's own
+    /// `minecraft:enchantments` component or the item's default after its
+    /// component patch. Returns zero when absent, removed, malformed or unknown.
+    ///
+    /// This reads the saved component level. It does not invoke the gameplay
+    /// `GetEnchantmentLevelEvent`; use the event hook when changing what
+    /// gameplay sees rather than merely inspecting an item.
+    pub fn enchantment_level(&self, host: &dyn Host, id: &str) -> u32 {
+        self.component_enchantment_level(host, "minecraft:enchantments", id)
+    }
+
+    /// The saved level of an enchantment on an enchanted book
+    /// (`minecraft:stored_enchantments`), zero when absent or unavailable.
+    pub fn stored_enchantment_level(&self, host: &dyn Host, id: &str) -> u32 {
+        self.component_enchantment_level(host, "minecraft:stored_enchantments", id)
+    }
+
+    fn component_enchantment_level(&self, host: &dyn Host, component: &str, id: &str) -> u32 {
+        enchantment_level_from_component(self.value_id(host, component), id)
+    }
     pub(crate) fn value_id(&self, host: &dyn Host, id: &str) -> Option<Tag> {
         if let Some(patch) = self.0.components().map(|patch| patch.as_nbt()) {
             if let Some(own) = patch.get(&JavaString::from(id)) {
@@ -470,6 +508,69 @@ impl std::hash::Hash for ItemResource {
         self.0.item().hash(state);
         self.0.damage_component().hash(state);
         self.0.components().map(|c| c.as_nbt()).hash(state);
+    }
+}
+
+
+/// Read the vanilla `ItemEnchantments` compound shape without assuming that
+/// an item or stack has a valid enchantment component.
+fn enchantment_levels_from_component(value: Option<Tag>) -> Vec<(String, u32)> {
+    let Some(Tag::Compound(value)) = value else {
+        return Vec::new();
+    };
+    let Some(Tag::Compound(levels)) = value.get(&JavaString::from("levels")) else {
+        return Vec::new();
+    };
+    levels.iter().filter_map(|(id, level)| match level {
+        Tag::Int(level) if *level > 0 => Some((id.to_string_lossy(), *level as u32)),
+        _ => None,
+    }).collect()
+}
+
+fn enchantment_level_from_component(value: Option<Tag>, id: &str) -> u32 {
+    let Some(Tag::Compound(value)) = value else {
+        return 0;
+    };
+    let Some(Tag::Compound(levels)) = value.get(&JavaString::from("levels")) else {
+        return 0;
+    };
+    match levels.get(&JavaString::from(id)) {
+        Some(Tag::Int(level)) if *level > 0 => *level as u32,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod enchantment_component_tests {
+    use super::*;
+
+    #[test]
+    fn reads_vanilla_enchantment_component_levels() {
+        let levels: std::collections::BTreeMap<JavaString, Tag> = [
+            (JavaString::from("minecraft:density"), Tag::Int(5)),
+            (JavaString::from("minecraft:breach"), Tag::Int(3)),
+            (JavaString::from("minecraft:wind_burst"), Tag::Int(2)),
+            (JavaString::from("minecraft:unbreaking"), Tag::Int(0)),
+        ].into();
+        let value = Tag::Compound(
+            [(JavaString::from("levels"), Tag::Compound(levels))].into()
+        );
+        assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:density"), 5);
+        assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:breach"), 3);
+        assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:wind_burst"), 2);
+        assert_eq!(enchantment_level_from_component(Some(value.clone()), "minecraft:unbreaking"), 0);
+        assert_eq!(enchantment_levels_from_component(Some(value)).len(), 3);
+    }
+
+    #[test]
+    fn malformed_or_missing_enchantment_components_are_empty() {
+        assert!(enchantment_levels_from_component(None).is_empty());
+        assert_eq!(enchantment_level_from_component(None, "minecraft:density"), 0);
+        assert!(enchantment_levels_from_component(Some(Tag::Int(5))).is_empty());
+        let malformed = Tag::Compound(
+            [(JavaString::from("levels"), Tag::String(JavaString::from("bad")))].into()
+        );
+        assert!(enchantment_levels_from_component(Some(malformed)).is_empty());
     }
 }
 

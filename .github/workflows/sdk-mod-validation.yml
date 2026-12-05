@@ -1,0 +1,187 @@
+name: SDK and Orchard HMOD validation
+
+on:
+  push:
+    branches:
+      - api-3e-design-structure
+    paths:
+      - "crates/horizon-client/**"
+      - "crates/horizon-client-render/**"
+      - "crates/horizon-mod-vocab/**"
+      - "crates/horizon-mod-api/**"
+      - "crates/horizon-mod-runtime/**"
+      - "crates/horizon-protocol/**"
+      - "crates/horizon-world/**"
+      - "crates/horizon-items/**"
+      - "crates/horizon-addresses/**"
+      - "launcher/src/native_mods.rs"
+      - "tools/prebuilt_game.py"
+      - "tools/sdk_api_source.py"
+      - ".github/workflows/sdk-mod-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build-sdk:
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/prebuilt-game-build.yml
+    with:
+      commit: ${{ github.sha }}
+
+  sign-sdk:
+    needs: build-sdk
+    permissions:
+      contents: write
+      actions: write
+    if: needs.build-sdk.outputs.needed == 'true'
+    uses: ./.github/workflows/sdk-publish.yml
+    with:
+      commit: ${{ github.sha }}
+      publish: false
+    secrets: inherit
+
+  build-orchard-hmod:
+    needs: [build-sdk, sign-sdk]
+    if: needs.build-sdk.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout the forked Starling CLI and its SDK trust store
+        uses: actions/checkout@v4
+        with:
+          repository: newgit55-arch/starling
+          ref: android-native-sdk
+          path: .starling
+          fetch-depth: 1
+
+      - name: Capture the Starling CLI revision
+        id: starling
+        shell: bash
+        run: echo "sha=$(git -C .starling rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-horizon-mod
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: orchard-sdk-validation-${{ runner.os }}-${{ hashFiles('.starling/Cargo.lock') }}-${{ steps.starling.outputs.sha }}
+          restore-keys: |
+            orchard-sdk-validation-${{ runner.os }}-
+
+      - name: Install the forked Starling mod tool (debug build for ephemeral-key verification)
+        shell: bash
+        run: cargo install --locked --debug --jobs 2 --force --path .starling/crates/cargo-horizon-mod
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+
+      - name: Download the indexed SDK assets
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk-release
+          path: sdk-artifacts/sdk-release
+
+      - name: Download the SDK signature
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk-signature
+          path: sdk-artifacts/sdk-signature
+
+      - name: Download the ephemeral validation key
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk-ephemeral.pub
+          path: sdk-artifacts/sdk-ephemeral.pub
+
+      - name: Prepare the local verified SDK mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="sdk-${GITHUB_SHA}"
+          base="$RUNNER_TEMP/sdk-base"
+          mkdir -p "$base/$tag"
+          cp sdk-artifacts/sdk-release/* "$base/$tag/"
+          cp sdk-artifacts/sdk-signature/* "$base/$tag/"
+          key="$(tr -d '\r\n' < sdk-artifacts/sdk-ephemeral.pub/ephemeral.pub)"
+          test -n "$key"
+          echo "HORIZON_SDK_BASE=$base" >> "$GITHUB_ENV"
+          echo "HORIZON_SDK_TRUSTED_KEY=$key" >> "$GITHUB_ENV"
+
+      - name: Checkout the audited mod branch
+        uses: actions/checkout@v4
+        with:
+          repository: newgit54-arch/gpt
+          ref: test
+          path: gpt
+          fetch-depth: 1
+
+      - name: Pin the mod to the exact SDK commit built by this run
+        shell: bash
+        working-directory: gpt
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path("mods/orchard-aimassist/horizon-mod.toml")
+          text = path.read_text()
+          updated, count = re.subn(
+              r'(?m)^horizon\s*=\s*"[0-9a-f]{40}"$',
+              f'horizon = "{os.environ["GITHUB_SHA"]}"',
+              text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not find the single pinned Horizon commit in horizon-mod.toml")
+          path.write_text(updated)
+          PY
+
+      - name: Stage the shared AimAssist core
+        working-directory: gpt
+        run: bash tools/stage-aimassist-core.sh
+
+      - name: Fetch pinned SDK and validate native package layout
+        working-directory: gpt/mods/orchard-aimassist
+        run: cargo horizon-mod build
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+
+      - name: Check native mod on runner host only (no WASM target)
+        working-directory: gpt/mods/orchard-aimassist
+        run: cargo check
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+
+      - name: Run native adapter tests
+        working-directory: gpt/mods/orchard-aimassist
+        run: cargo test
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+
+      - name: Package the native HMOD
+        working-directory: gpt/mods/orchard-aimassist
+        run: cargo horizon-mod build
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+
+      - name: Upload the verified HMOD
+        uses: actions/upload-artifact@v4
+        with:
+          name: orchard-aimassist-hmod
+          path: gpt/mods/orchard-aimassist/target/horizon-mod/orchard_aimassist.hmod
+          if-no-files-found: error
+          retention-days: 30
