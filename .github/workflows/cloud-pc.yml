@@ -1,4 +1,4 @@
-name: Temporary Windows Cloud PC
+name: Temporary Ubuntu Cloud PC
 
 on:
   push:
@@ -6,72 +6,55 @@ on:
       - cloud-pc-tailscale
   workflow_dispatch:
 
+concurrency:
+  group: cloud-pc-cloud-runner
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   cloud-pc:
-    name: Start temporary Windows desktop
-    runs-on: windows-latest
+    name: Start temporary Ubuntu desktop agent
+    runs-on: ubuntu-latest
     timeout-minutes: 350
 
     steps:
-      - name: Connect Windows runner to Tailscale
+      - name: Connect Ubuntu runner to Tailscale
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
 
-      - name: Enable Remote Desktop and create temporary login
-        id: rdp
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-
-          # Generate a strong, one-run password for the built-in runner account.
-          $bytes = New-Object byte[] 32
-          [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-          $password = [Convert]::ToBase64String($bytes) + "aA1!"
-          $secure = ConvertTo-SecureString $password -AsPlainText -Force
-          Set-LocalUser -Name "runneradmin" -Password $secure
-
-          # Enable RDP and its firewall rules on this temporary VM.
-          Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0
-          Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name 'UserAuthentication' -Value 1
-          Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'
-          Set-Service -Name TermService -StartupType Automatic
-          Start-Service -Name TermService
-
-          $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
-          "TAILSCALE_IP=$ip" | Out-File -FilePath "$env:GITHUB_ENV" -Append -Encoding utf8
-
-          @"
-          Windows Cloud PC temporary credentials
-          Address: $ip
-          Port: 3389
-          Username: runneradmin
-          Password: $password
-
-          This VM is temporary and will be destroyed when the Actions job ends.
-          "@ | Set-Content -Path "$env:RUNNER_TEMP\rdp-connection.txt" -Encoding UTF8
-
-      - name: Upload temporary RDP connection details
-        uses: actions/upload-artifact@v4
+      - name: Install Node.js 22
+        uses: actions/setup-node@v4
         with:
-          name: windows-cloud-pc-connection
-          path: ${{ runner.temp }}\rdp-connection.txt
-          if-no-files-found: error
-          retention-days: 1
+          node-version: 22
 
-      - name: Print connection address
-        shell: pwsh
+      - name: Start Desktop Commander Remote
+        shell: bash
         run: |
-          Write-Host "Windows desktop is connected to Tailscale."
-          Write-Host "Tailscale IPv4: $env:TAILSCALE_IP"
-          Write-Host "RDP port: 3389"
-          Write-Host "Download the windows-cloud-pc-connection artifact for the temporary login."
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/desktop-commander"
+          nohup npx --yes @wonderwhy-er/desktop-commander@latest remote \
+            > "$RUNNER_TEMP/desktop-commander/remote.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/desktop-commander/pid"
+          echo "Desktop Commander Remote started in the background."
+          echo "Its first-run device verification URL/code will appear in the log below."
+          sleep 10
+          cat "$RUNNER_TEMP/desktop-commander/remote.log"
 
-      - name: Keep Windows desktop online
-        shell: pwsh
+      - name: Keep Ubuntu runner and Desktop Commander online
+        shell: bash
         run: |
-          Write-Host "Keeping Windows runner online until the hosted-runner time limit."
-          Start-Sleep -Seconds 20400
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/desktop-commander/remote.log"
+          for ((i=0; i<340; i++)); do
+            if ! kill -0 "$(cat "$RUNNER_TEMP/desktop-commander/pid")" 2>/dev/null; then
+              echo "Desktop Commander Remote exited. Recent log:"
+              tail -n 120 "$LOG" || true
+              exit 1
+            fi
+            echo "===== Desktop Commander status $(date -u +%FT%TZ) ====="
+            tail -n 40 "$LOG" || true
+            sleep 60
+          done
