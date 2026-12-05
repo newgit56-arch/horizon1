@@ -8,9 +8,13 @@ on:
   workflow_call:
     inputs:
       commit:
-        description: The commit to build (default the caller's)
+        description: The Horizon commit to build
         type: string
-        default: ''
+        required: true
+      force:
+        description: Build even if a matching SDK release already exists
+        type: boolean
+        default: false
     outputs:
       needed:
         description: Whether sdk-<sha> was missing, so this run built it
@@ -33,9 +37,13 @@ jobs:
       - id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_REPO: newgit55-arch/horizon
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then echo needed=false; else echo needed=true; fi >> "$GITHUB_OUTPUT"
+          if [[ "${{ inputs.force }}" == "true" ]] || ! gh release view "$TAG" > /dev/null 2>&1; then
+            echo needed=true >> "$GITHUB_OUTPUT"
+          else
+            echo needed=false >> "$GITHUB_OUTPUT"
+          fi
 
   build:
     needs: fresh
@@ -68,6 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: newgit55-arch/horizon
           persist-credentials: false
           ref: ${{ inputs.commit }}
       - name: The launcher's pinned Rust
