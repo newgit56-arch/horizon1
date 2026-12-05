@@ -1,7 +1,7 @@
 name: Publish existing SDK build
 on:
   push:
-    branches: [main]
+    branches: [api-3e-design-structure]
     paths:
       - .github/workflows/publish-existing-sdk.yml
 permissions:
