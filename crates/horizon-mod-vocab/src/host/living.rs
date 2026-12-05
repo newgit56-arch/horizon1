@@ -44,6 +44,12 @@ pub trait LivingBackend {
     /// sent it is read.
     #[access(WorldOnly)]
     fn living_potion_affected(&self, living: LivingRef, effect: EffectKey) -> bool;
+    /// Whether this living entity currently has vanilla's invisibility potion effect.
+    /// On clients this reads the server-synchronized active effect instance for tracked
+    /// remote players and mobs as well as the local player. None for a stale or unsupported
+    /// entity; Some(false) means its synchronized effect list is available and lacks invisibility.
+    #[access(WorldOnly)]
+    fn living_has_invisibility(&self, living: LivingRef) -> Option<bool>;
     /// Side: both.
     /// The ticks the entity has glided (`LivingEntity.getFallFlyingTicks`),
     /// counted from 0 again the tick after the glide ends. Players (including
