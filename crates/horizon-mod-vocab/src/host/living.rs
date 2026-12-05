@@ -40,8 +40,8 @@ pub trait LivingBackend {
     /// Side: both.
     /// Whether the entity has `effect` (`LivingEntity.hasEffect`), using its resolved key.
     /// False before effect resolution, for an armor stand, the dragon or a stale handle;
-    /// on a client, for any entity but the local player, whose copy of what the server
-    /// sent it is read.
+    /// on clients, reads the server-synchronized effect state of the local player and tracked
+    /// remote living entities, including players.
     #[access(WorldOnly)]
     fn living_potion_affected(&self, living: LivingRef, effect: EffectKey) -> bool;
     /// Whether this living entity currently has vanilla's invisibility potion effect.
