@@ -5,7 +5,7 @@
     "--device=/dev/net/tun"
   ],
   "features": {
-    "ghcr.io/tailscale/codespace/tailscale:latest": {
+    "ghcr.io/tailscale/codespace/tailscale": {
       "version": "latest"
     },
     "ghcr.io/devcontainers/features/node:1": {
