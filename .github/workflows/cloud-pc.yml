@@ -1,4 +1,4 @@
-name: Temporary Tailscale Cloud PC
+name: Temporary Windows Cloud PC
 
 on:
   push:
@@ -11,50 +11,67 @@ permissions:
 
 jobs:
   cloud-pc:
-    name: Start temporary Ubuntu cloud machine
-    runs-on: ubuntu-latest
+    name: Start temporary Windows desktop
+    runs-on: windows-latest
     timeout-minutes: 350
 
     steps:
-      - name: Install and configure SSH
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y openssh-server
-          mkdir -p "$HOME/.ssh"
-          chmod 700 "$HOME/.ssh"
-          ssh-keygen -t ed25519 -N "" -f /tmp/cloudpc_ed25519 -C "temporary-github-actions-cloud-pc"
-          cat /tmp/cloudpc_ed25519.pub >> "$HOME/.ssh/authorized_keys"
-          chmod 600 "$HOME/.ssh/authorized_keys"
-          sudo service ssh start
-          sudo systemctl enable ssh
-
-      - name: Connect runner to your Tailscale network
+      - name: Connect Windows runner to Tailscale
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
 
-      - name: Publish temporary SSH private key
+      - name: Enable Remote Desktop and create temporary login
+        id: rdp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          # Generate a strong, one-run password for the built-in runner account.
+          $bytes = New-Object byte[] 32
+          [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+          $password = [Convert]::ToBase64String($bytes) + "aA1!"
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          Set-LocalUser -Name "runneradmin" -Password $secure
+
+          # Enable RDP and its firewall rules on this temporary VM.
+          Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0
+          Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name 'UserAuthentication' -Value 1
+          Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'
+          Set-Service -Name TermService -StartupType Automatic
+          Start-Service -Name TermService
+
+          $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
+          "TAILSCALE_IP=$ip" | Out-File -FilePath "$env:GITHUB_ENV" -Append -Encoding utf8
+
+          @"
+          Windows Cloud PC temporary credentials
+          Address: $ip
+          Port: 3389
+          Username: runneradmin
+          Password: $password
+
+          This VM is temporary and will be destroyed when the Actions job ends.
+          "@ | Set-Content -Path "$env:RUNNER_TEMP\rdp-connection.txt" -Encoding UTF8
+
+      - name: Upload temporary RDP connection details
         uses: actions/upload-artifact@v4
         with:
-          name: cloud-pc-ssh-key
-          path: /tmp/cloudpc_ed25519
+          name: windows-cloud-pc-connection
+          path: ${{ runner.temp }}\rdp-connection.txt
           if-no-files-found: error
           retention-days: 1
 
-      - name: Show connection details
-        shell: bash
+      - name: Print connection address
+        shell: pwsh
         run: |
-          set -euo pipefail
-          echo "Cloud PC Tailscale IPv4:"
-          tailscale ip -4
-          echo "SSH user: runner"
-          echo "SSH port: 22"
-          echo "The private SSH key is in the cloud-pc-ssh-key workflow artifact."
+          Write-Host "Windows desktop is connected to Tailscale."
+          Write-Host "Tailscale IPv4: $env:TAILSCALE_IP"
+          Write-Host "RDP port: 3389"
+          Write-Host "Download the windows-cloud-pc-connection artifact for the temporary login."
 
-      - name: Keep cloud PC online
-        shell: bash
+      - name: Keep Windows desktop online
+        shell: pwsh
         run: |
-          echo "Runner will remain available until the GitHub-hosted runner limit."
-          sleep 20400
+          Write-Host "Keeping Windows runner online until the hosted-runner time limit."
+          Start-Sleep -Seconds 20400
