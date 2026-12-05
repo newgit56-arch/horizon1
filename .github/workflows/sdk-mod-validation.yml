@@ -13,6 +13,8 @@ on:
       - "crates/horizon-protocol/**"
       - "crates/horizon-world/**"
       - "crates/horizon-items/**"
+      - "crates/horizon-addresses/**"
+      - "launcher/src/native_mods.rs"
       - "tools/prebuilt_game.py"
       - "tools/sdk_api_source.py"
       - ".github/workflows/sdk-mod-validation.yml"
