@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: publish-horizon-sdk-horizon1
@@ -15,14 +15,14 @@ jobs:
     environment: horizon-release
     timeout-minutes: 120
     permissions:
-      contents: read
+      contents: write
     env:
       COMMIT: 00c9f7773c3180f8be0127b2902f81a9ef8b38bc
       TAG: sdk-00c9f7773c3180f8be0127b2902f81a9ef8b38bc
       SOURCE_RUN_ID: '47461684423'
       TARGET_REPOSITORY: newgit56-arch/horizon1
       GH_REPO: newgit56-arch/horizon1
-      GH_TOKEN: ${{ secrets.HORIZON_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check required credentials without printing them
         env:
