@@ -1,0 +1,19 @@
+name: Publish existing SDK build
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-existing-sdk.yml
+permissions:
+  contents: read
+jobs:
+  publish:
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/sdk-publish.yml
+    with:
+      commit: 00c9f7773c3180f8be0127b2902f81a9ef8b38bc
+      publish: true
+      source_run_id: '47461684423'
+    secrets: inherit
