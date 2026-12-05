@@ -223,6 +223,30 @@ impl Game<'_> {
         }
     }
 
+    /// Direct vanilla invisibility lookup, including server-synchronized remote player effects.
+    pub(super) fn living_has_invisibility(&self, living: LivingRef) -> Option<bool> {
+        let def = horizon_client_core::potions::effect("invisibility")?;
+        match self.native_living_read_target(living)
+            .or_else(|| self.native_living_remote_mob_target(living))?
+        {
+            t @ (Target::Player | Target::Guest(_)) => Some(
+                self.native_living_player_effects(t)?
+                    .get_registered(def.index)
+                    .is_some(),
+            ),
+            Target::Mob(id) => Some(
+                self.mobs
+                    .iter()
+                    .find(|m| m.id == id && !m.removed)?
+                    .extra
+                    .effects
+                    .iter()
+                    .any(|e| e.registry_index == Some(def.index)),
+            ),
+            _ => None,
+        }
+    }
+
     /// `LivingEntity.getEffectBlendFactor(effect, partialTick)` on a client:
     /// how far the effect has faded in, from 0 to 1, between the last tick
     /// and the next at `partial`. Darkness fades in and out over 22 ticks and
