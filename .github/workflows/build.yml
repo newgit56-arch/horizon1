@@ -51,15 +51,15 @@ jobs:
             ~/modbuild/base
       - name: Download sealed mod bundle from gateway
         run: |
-          case "$ASK" in
-            (*[!0-9a-f]*|'') echo "Invalid request id"; exit 1 ;;
-          esac
-          test "${#ASK}" -eq 32
-          case "$GATEWAY" in
-            https://*) ;;
-            *) echo "Gateway must use HTTPS"; exit 1 ;;
-          esac
-          curl -fsSL --retry 5 --retry-all-errors "$GATEWAY/v1/github/$ASK" -o mods.bin
+          [[ "$ASK" =~ ^[0-9a-f]{32}$ ]] || { echo "Invalid request id"; exit 1; }
+          python3 - "$GATEWAY" <<'PY'
+          import sys
+          from urllib.parse import urlparse
+          u = urlparse(sys.argv[1])
+          if u.scheme != "https" or not u.netloc or u.path not in ("", "/") or u.query or u.fragment or u.username or u.password:
+              raise SystemExit("Gateway must be an HTTPS origin URL")
+          PY
+          curl -fsSL --retry 5 --retry-all-errors "${GATEWAY%/}/v1/github/$ASK" -o mods.bin
           test -s mods.bin
       - name: Build
         env:
