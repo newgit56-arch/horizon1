@@ -1,0 +1,57 @@
+name: Temporary Tailscale Cloud PC
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cloud-pc:
+    name: Start temporary Ubuntu cloud machine
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Install and configure SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y openssh-server
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          ssh-keygen -t ed25519 -N "" -f /tmp/cloudpc_ed25519 -C "temporary-github-actions-cloud-pc"
+          cat /tmp/cloudpc_ed25519.pub >> "$HOME/.ssh/authorized_keys"
+          chmod 600 "$HOME/.ssh/authorized_keys"
+          sudo service ssh start
+          sudo systemctl enable ssh
+
+      - name: Connect runner to your Tailscale network
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+
+      - name: Publish temporary SSH private key
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-pc-ssh-key
+          path: /tmp/cloudpc_ed25519
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Show connection details
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Cloud PC Tailscale IPv4:"
+          tailscale ip -4
+          echo "SSH user: runner"
+          echo "SSH port: 22"
+          echo "The private SSH key is in the cloud-pc-ssh-key workflow artifact."
+
+      - name: Keep cloud PC online
+        shell: bash
+        run: |
+          echo "Runner will remain available until the GitHub-hosted runner limit."
+          sleep 20400
