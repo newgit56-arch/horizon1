@@ -26,7 +26,7 @@ done
 root=$HOME/modbuild
 mkdir -p "$root/jobs" "$root/base"
 git init -q "$root/source"
-git -C "$root/source" fetch -q --depth 1 https://github.com/newgit56-arch/horizon1 "$COMMIT"
+git -C "$root/source" fetch -q --depth 1 https://github.com/newgit56-arch/starling "$COMMIT"
 git -C "$root/source" checkout -q --detach FETCH_HEAD
 
 cat > "$HOME/.profile" <<'EOF'
