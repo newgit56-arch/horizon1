@@ -15,6 +15,7 @@ Deploy the matching `packaging/android/mod_build_gateway.py` from the `newgit56-
 - `GITHUB_BUILDS_REPO=newgit56-arch/horizon1`
 - `GITHUB_BUILD_REF=starling-mod-builds`
 - `GITHUB_BUILD_WORKFLOW=build.yml`
+- `GITHUB_VERSIONS=0.9.0` (so 0.9.0 requests are routed to GitHub runners)
 
 Keep the existing secure gateway settings for `GATEWAY_PUBLIC_URL`, `STATE_DIRECTORY`, and the GitHub token credential. The GitHub token must be able to dispatch Actions workflows, read workflow runs/artifacts, and read repository contents in this repository. Do not put that token in workflow inputs or commit it.
 
