@@ -4,7 +4,7 @@ use super::{Game, commands::items::Slot, native_server::PlayerRead};
 use horizon_client::items::ItemStack;
 use horizon_items::equipment::{BODY, Equipment, SADDLE};
 use mod_api::{PlayerDataRefusal, PlayerRef};
-use mod_vocab::__private::game::Fields;
+use mod_api::__private::game::Fields;
 
 /// `Inventory`'s slot numbers past the 36 main slots (`EQUIPMENT_SLOT_MAPPING`).
 const SLOTS: u32 = 43;
