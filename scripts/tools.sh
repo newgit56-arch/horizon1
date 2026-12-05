@@ -17,7 +17,12 @@ cargo install cargo-ndk --version 3.5.4 --locked
 # Populate every dependency before entering the network-isolated mod-build sandbox.
 cargo fetch --locked --manifest-path "$HOME/modbuild/source/Cargo.toml"
 MIXINS_REV=5a64af938ec86b00d53d16a408aabc0038fb3e57
-cargo install --locked --git https://github.com/horizon-rust/horizon-mixins --rev "$MIXINS_REV" \
+MIXINS_GIT=https://github.com/horizon-rust/horizon-mixins
+if ! GIT_TERMINAL_PROMPT=0 git ls-remote "$MIXINS_GIT" >/dev/null 2>&1; then
+  echo "$MIXINS_GIT is unavailable; using the verified mirror"
+  MIXINS_GIT=https://github.com/arismoko/horizon-mixins
+fi
+cargo install --locked --git "$MIXINS_GIT" --rev "$MIXINS_REV" \
   --root "$HOME/modbuild/base/mixins-${MIXINS_REV:0:12}" horizon-mixins-cli
 echo "CARGO_HOME=$CARGO_HOME" >> "$GITHUB_ENV"
 echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
