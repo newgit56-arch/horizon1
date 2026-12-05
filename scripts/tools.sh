@@ -13,6 +13,18 @@ yes | "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --install "build-tools;35.0.0
 set -o pipefail
 command -v rustup >/dev/null || { echo "rustup is missing from the GitHub runner"; exit 1; }
 bash tools/ci/rustup_install.sh --profile minimal --component rust-src --target aarch64-linux-android
+# The native-build sandbox mounts only CARGO_HOME as ~/.cargo. GitHub runners may keep
+# rustup's cargo/rustc launchers in the runner's default ~/.cargo/bin instead, so copy
+# the launchers into the mounted directory before entering the sandbox.
+mkdir -p "$CARGO_HOME/bin"
+for tool in rustup cargo rustc; do
+  tool_path="$(command -v "$tool" || true)"
+  [ -n "$tool_path" ] || { echo "$tool is missing after rustup installation"; exit 1; }
+  install -m 0755 "$tool_path" "$CARGO_HOME/bin/$tool"
+done
+export PATH="$CARGO_HOME/bin:$PATH"
+"$CARGO_HOME/bin/cargo" --version
+"$CARGO_HOME/bin/rustc" --version
 cargo install cargo-ndk --version 3.5.4 --locked
 # Populate every dependency before entering the network-isolated mod-build sandbox.
 cargo fetch --locked --manifest-path "$HOME/modbuild/source/Cargo.toml"
